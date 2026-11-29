@@ -1,2 +1,8 @@
-# course-management-platform
-Course Management Platform — Onramp Cohort 6, Group 3
+# Course Management Platform
+
+Onramp Cohort 6 — Group 3
+
+## Team
+- Ali Nehme
+- Shahinaz Wehbi
+- Georges Kfoury
