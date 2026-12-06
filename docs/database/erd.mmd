@@ -1,0 +1,435 @@
+erDiagram
+    Tenant {
+        string id PK
+        string name
+        string slug UK
+        string logoUrl
+        string primaryColor "nullable, HEX color"
+        datetime createdAt
+        datetime updatedAt
+    }
+    User {
+        string id PK
+        string tenantId FK "nullable for SUPER_ADMIN"
+        string fullName
+        string email UK
+        string passwordHash
+        enum role "SUPER_ADMIN, ADMIN, INSTRUCTOR, STUDENT"
+        datetime createdAt
+        datetime updatedAt
+    }
+    Course {
+        string id PK
+        string tenantId FK
+        string instructorId FK
+        string courseCode
+        string title
+        string description "nullable"
+        enum status "DRAFT, PUBLISHED, ARCHIVED"
+        datetime createdAt
+        datetime updatedAt
+    }
+    Module {
+        string id PK
+        string courseId FK
+        string title
+        string description "nullable"
+        int position
+        datetime createdAt
+        datetime updatedAt
+    }
+    Lesson {
+        string id PK
+        string moduleId FK
+        string title
+        string description "nullable"
+        string content "nullable"
+        int position
+        enum status "DRAFT, PUBLISHED, ARCHIVED"
+        datetime createdAt
+        datetime updatedAt
+    }
+    Material {
+        string id PK
+        string lessonId FK
+        string title
+        string fileName
+        string fileUrl
+        string mimeType
+        bigint fileSize
+        string uploadedById FK
+        datetime createdAt
+    }
+    QaQuestion {
+        string id PK "core table; existing definition retained separately"
+    }
+    Enrollment {
+        string id PK
+        string studentId FK
+        string courseId FK
+        string enrolledById FK "nullable"
+        enum status "ACTIVE, CANCELLED"
+        datetime enrolledAt
+        datetime cancelledAt "nullable"
+        datetime createdAt
+    }
+    LessonProgress {
+        string id PK
+        string studentId FK
+        string lessonId FK
+        enum status "IN_PROGRESS, COMPLETED"
+        datetime startedAt "nullable"
+        datetime completedAt "nullable"
+        datetime updatedAt
+    }
+    Notification {
+        string id PK
+        string userId FK
+        string title
+        string message
+        enum type
+        bool isRead
+        datetime createdAt
+        datetime readAt "nullable"
+    }
+    InviteCode {
+        string id PK
+        string tenantId FK
+        string code UK
+        enum role "ADMIN, INSTRUCTOR, STUDENT"
+        string createdById FK
+        datetime expiresAt
+        datetime usedAt "nullable"
+        datetime createdAt
+    }
+    CourseAiSettings {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK,UK "-> Course (core)"
+        bool assistantEnabled
+        bool quizGenerationEnabled
+        bool summariesEnabled
+        bool autoEscalateEnabled
+        float escalationThreshold
+        float minSimilarity
+        int retrievalTopK
+        string chatModel
+        string embeddingModel
+        string customInstructions "nullable"
+        datetime createdAt
+        datetime updatedAt
+    }
+    AiJob {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core), nullable"
+        string requestedById FK "-> User (core), nullable"
+        enum type "AiJobType"
+        enum status "AiJobStatus"
+        string targetType
+        string targetId
+        json payload "nullable"
+        json result "nullable"
+        string error "nullable"
+        int attempts
+        int maxAttempts
+        string model "nullable"
+        int promptTokens "nullable"
+        int completionTokens "nullable"
+        datetime scheduledAt
+        datetime startedAt "nullable"
+        datetime finishedAt "nullable"
+        datetime createdAt
+    }
+    MaterialChunk {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core)"
+        string lessonId FK "-> Lesson (core)"
+        string materialId FK "-> Material (core), nullable"
+        enum sourceType "ChunkSourceType"
+        int chunkIndex
+        string content
+        int tokenCount
+        int pageNumber "nullable"
+        string sectionTitle "nullable"
+        string contentHash
+        vector embedding "vector(1536), nullable"
+        string embeddingModel
+        datetime createdAt
+    }
+    AssistantConversation {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core)"
+        string studentId FK "-> User (core)"
+        string title "nullable"
+        string lessonId "nullable"
+        datetime createdAt
+        datetime updatedAt
+    }
+    AssistantMessage {
+        string id PK
+        string conversationId FK
+        enum role "MessageRole"
+        string content
+        string replyToId FK,UK "nullable"
+        float confidence "nullable"
+        bool isGrounded "nullable"
+        string model "nullable"
+        int promptTokens "nullable"
+        int completionTokens "nullable"
+        int latencyMs "nullable"
+        enum feedback "MessageFeedback, nullable"
+        string feedbackComment "nullable"
+        datetime createdAt
+    }
+    MessageSource {
+        string id PK
+        string messageId FK
+        string chunkId FK "nullable"
+        int rank
+        float similarity
+        string lessonId "nullable"
+        string materialTitle "nullable"
+        int pageNumber "nullable"
+        string snippet
+    }
+    Escalation {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core)"
+        string questionMessageId FK,UK
+        string answerMessageId FK,UK "nullable"
+        string qaQuestionId FK,UK "-> QaQuestion (core), nullable"
+        enum reason "EscalationReason"
+        enum status "EscalationStatus"
+        float confidence "nullable"
+        float threshold
+        string resolvedById FK "-> User (core), nullable"
+        datetime createdAt
+        datetime postedAt "nullable"
+        datetime resolvedAt "nullable"
+    }
+    Quiz {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core)"
+        string lessonId FK "-> Lesson (core)"
+        string title
+        string description "nullable"
+        enum origin "ContentOrigin"
+        enum status "ReviewStatus"
+        enum difficulty "Difficulty, nullable"
+        int version
+        string sourceContentHash "nullable"
+        string model "nullable"
+        string requestedById FK "-> User (core), nullable"
+        string reviewedById FK "-> User (core), nullable"
+        datetime publishedAt "nullable"
+        datetime createdAt
+        datetime updatedAt
+    }
+    QuizQuestion {
+        string id PK
+        string quizId FK
+        int position
+        enum type "QuizQuestionType"
+        string prompt
+        string explanation "nullable"
+        enum difficulty "Difficulty, nullable"
+        string expectedAnswer "nullable"
+        string sourceChunkId FK "nullable"
+    }
+    QuizOption {
+        string id PK
+        string questionId FK
+        int position
+        string text
+        bool isCorrect
+        string rationale "nullable"
+    }
+    QuizAttempt {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string quizId FK
+        string studentId FK "-> User (core)"
+        float score "nullable"
+        datetime startedAt
+        datetime submittedAt "nullable"
+    }
+    QuizAnswer {
+        string id PK
+        string attemptId FK
+        string questionId FK
+        string textAnswer "nullable"
+        bool isCorrect "nullable"
+        string feedback "nullable"
+    }
+    QuizAnswerOption {
+        string answerId PK,FK
+        string optionId PK,FK
+    }
+    QuestionSignal {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core)"
+        string studentId FK "-> User (core)"
+        string lessonId FK "-> Lesson (core), nullable"
+        enum source "QuestionSource"
+        string assistantMessageId FK,UK "nullable"
+        string qaQuestionId FK,UK "-> QaQuestion (core), nullable"
+        string text
+        vector embedding "vector(1536), nullable"
+        string embeddingModel "nullable"
+        bool wasEscalated
+        datetime createdAt
+    }
+    InsightRun {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core)"
+        enum status "AiJobStatus"
+        datetime windowStart
+        datetime windowEnd
+        string algorithm
+        json params "nullable"
+        int questionCount
+        datetime createdAt
+        datetime completedAt "nullable"
+    }
+    ConfusionCluster {
+        string id PK
+        string runId FK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core)"
+        string lessonId FK "-> Lesson (core), nullable"
+        string label
+        string summary "nullable"
+        string suggestion "nullable"
+        int questionCount
+        int escalationCount
+        float confusionScore
+        vector centroid "vector(1536), nullable"
+    }
+    ConfusionClusterMember {
+        string clusterId PK,FK
+        string questionSignalId PK,FK
+        float distance "nullable"
+        bool isRepresentative
+    }
+    LessonConfusionStat {
+        string id PK
+        string runId FK
+        string lessonId FK "-> Lesson (core)"
+        int questionCount
+        int escalationCount
+        int clusterCount
+        float questionsPerStudent "nullable"
+        float confusionScore
+        int rank
+    }
+    LessonSummary {
+        string id PK
+        string tenantId FK "-> Tenant (core)"
+        string courseId FK "-> Course (core)"
+        string lessonId FK "-> Lesson (core)"
+        int version
+        string content
+        string[] keyPoints
+        enum origin "ContentOrigin"
+        enum status "ReviewStatus"
+        string sourceContentHash
+        string model "nullable"
+        string reviewedById FK "-> User (core), nullable"
+        datetime createdAt
+        datetime updatedAt
+    }
+    Lesson ||--o{ MaterialChunk : "lessonId"
+    Material |o--o{ MaterialChunk : "materialId"
+    AssistantConversation ||--o{ AssistantMessage : "conversationId"
+    AssistantMessage |o--o| AssistantMessage : "replyToId"
+    AssistantMessage ||--o{ MessageSource : "messageId"
+    MaterialChunk |o--o{ MessageSource : "chunkId"
+    AssistantMessage ||--o| Escalation : "questionMessageId"
+    AssistantMessage |o--o| Escalation : "answerMessageId"
+    QaQuestion |o--o| Escalation : "qaQuestionId"
+    Lesson ||--o{ Quiz : "lessonId"
+    Quiz ||--o{ QuizQuestion : "quizId"
+    MaterialChunk |o--o{ QuizQuestion : "sourceChunkId"
+    QuizQuestion ||--o{ QuizOption : "questionId"
+    Quiz ||--o{ QuizAttempt : "quizId"
+    QuizAttempt ||--o{ QuizAnswer : "attemptId"
+    QuizQuestion ||--o{ QuizAnswer : "questionId"
+    QuizAnswer ||--o{ QuizAnswerOption : "answerId"
+    QuizOption ||--o{ QuizAnswerOption : "optionId"
+    Lesson |o--o{ QuestionSignal : "lessonId"
+    AssistantMessage |o--o| QuestionSignal : "assistantMessageId"
+    QaQuestion |o--o| QuestionSignal : "qaQuestionId"
+    InsightRun ||--o{ ConfusionCluster : "runId"
+    Lesson |o--o{ ConfusionCluster : "lessonId"
+    ConfusionCluster ||--o{ ConfusionClusterMember : "clusterId"
+    QuestionSignal ||--o{ ConfusionClusterMember : "questionSignalId"
+    InsightRun ||--o{ LessonConfusionStat : "runId"
+    Lesson ||--o{ LessonConfusionStat : "lessonId"
+    Lesson ||--o{ LessonSummary : "lessonId"
+    Tenant ||--o{ User : "tenantId"
+    Tenant ||--o{ Course : "tenantId"
+    Tenant ||--o{ InviteCode : "tenantId"
+    User ||--o{ Course : "instructorId"
+    User ||--o{ Enrollment : "studentId"
+    User |o--o{ Enrollment : "enrolledById"
+    User ||--o{ LessonProgress : "studentId"
+    User ||--o{ Notification : "userId"
+    User ||--o{ Material : "uploadedById"
+    User ||--o{ InviteCode : "createdById"
+    Course ||--o{ Module : "courseId"
+    Course ||--o{ Enrollment : "courseId"
+    Module ||--o{ Lesson : "moduleId"
+    Lesson ||--o{ Material : "lessonId"
+    Lesson ||--o{ LessonProgress : "lessonId"
+    Course ||--o| CourseAiSettings : "courseId"
+    Tenant ||--o{ CourseAiSettings : "tenantId"
+    Tenant ||--o{ AiJob : "tenantId"
+    Course |o--o{ AiJob : "courseId"
+    User |o--o{ AiJob : "requestedById"
+    Tenant ||--o{ MaterialChunk : "tenantId"
+    Course ||--o{ MaterialChunk : "courseId"
+    Tenant ||--o{ AssistantConversation : "tenantId"
+    Course ||--o{ AssistantConversation : "courseId"
+    User ||--o{ AssistantConversation : "studentId"
+    Tenant ||--o{ Escalation : "tenantId"
+    Course ||--o{ Escalation : "courseId"
+    User |o--o{ Escalation : "resolvedById"
+    Tenant ||--o{ Quiz : "tenantId"
+    Course ||--o{ Quiz : "courseId"
+    User |o--o{ Quiz : "requestedById"
+    User |o--o{ Quiz : "reviewedById"
+    Tenant ||--o{ QuizAttempt : "tenantId"
+    User ||--o{ QuizAttempt : "studentId"
+    Tenant ||--o{ QuestionSignal : "tenantId"
+    Course ||--o{ QuestionSignal : "courseId"
+    User ||--o{ QuestionSignal : "studentId"
+    Tenant ||--o{ InsightRun : "tenantId"
+    Course ||--o{ InsightRun : "courseId"
+    Tenant ||--o{ ConfusionCluster : "tenantId"
+    Course ||--o{ ConfusionCluster : "courseId"
+    User |o--o{ LessonSummary : "reviewedById"
+    Tenant ||--o{ LessonSummary : "tenantId"
+    Course ||--o{ LessonSummary : "courseId"
+    style Lesson fill:#e5e7eb,stroke:#9ca3af
+    style Material fill:#e5e7eb,stroke:#9ca3af
+    style QaQuestion fill:#e5e7eb,stroke:#9ca3af
+
+
+%% Additional constraints to enforce in the database:
+%% User.email is globally unique.
+%% UNIQUE (slug) on Tenant.
+%% CHECK: User.tenantId IS NOT NULL unless User.role = 'SUPER_ADMIN'.
+%% UNIQUE (tenantId, courseCode) on Course.
+%% UNIQUE (courseId, position) on Module.
+%% UNIQUE (moduleId, position) on Lesson.
+%% UNIQUE (studentId, courseId) on Enrollment.
+%% UNIQUE (studentId, lessonId) on LessonProgress.
+%% InviteCode.code is unique; each code is single-use and must not be expired.
+%% Module/course progress percentages are calculated from LessonProgress; not stored separately.
