@@ -9,15 +9,23 @@ import { useDemo } from '~/modules/academy/demo-provider';
 import { Modal } from './academy-ui';
 import { Icon } from './icon';
 
-export function Workspace({ academyId, mode, children }: { academyId: AcademyId; mode: Mode; children: ReactNode }) {
+type WorkspaceProps = {
+  academyId: AcademyId;
+  mode: Mode;
+  profile: { fullName: string; roleLabel: string } | null;
+  children: ReactNode;
+};
+
+export function Workspace({ academyId, mode, profile, children }: WorkspaceProps) {
   const { course: courseId } = useParams<{ course?: string }>();
   const { academies: state } = useDemo();
   const [showDemo, setShowDemo] = useState(false);
   const academy = academies[academyId];
   const home = workspaceUrl(academyId, mode);
   const instructor = mode === 'teach';
-  const role = instructor ? 'Instructor' : 'Student';
-  const name = instructor ? academy.instructor : academy.student;
+  const demoRole = instructor ? 'Instructor' : 'Student';
+  const name = profile?.fullName ?? (instructor ? academy.instructor : academy.student);
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase();
   const label = instructor ? 'Teaching courses' : 'My courses';
   const { courses, enrollments } = state[academyId];
   const visibleCourses = instructor ? courses : courses.filter((course) => course.status === 'published' && Object.hasOwn(enrollments, course.id));
@@ -42,8 +50,8 @@ export function Workspace({ academyId, mode, children }: { academyId: AcademyId;
           </div>}
         </nav>
         <div className="workspace-profile">
-          <span aria-hidden="true" className="avatar">{name.split(' ').map((part) => part[0]).join('')}</span>
-          <span><strong>{name}</strong><small>{role}</small></span>
+          <span aria-hidden="true" className="avatar">{initials}</span>
+          <span><strong>{name}</strong><small>{profile?.roleLabel ?? demoRole}</small></span>
         </div>
       </aside>
       <div className="workspace-body">
@@ -53,9 +61,12 @@ export function Workspace({ academyId, mode, children }: { academyId: AcademyId;
             <Link href={home}>{label}</Link>
             {activeCourse && <><Icon name="chevron" size={14} /><span aria-current="page">{activeCourse.title}</span></>}
           </nav>
-          <Button variant="outline" className="demo-trigger" onClick={() => setShowDemo(true)}>
-            <Icon name="sliders" size={16} />Demo <span className="demo-role">{role}</span><Icon name="down" size={14} />
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button asChild variant="ghost"><Link href="/account" prefetch={false}>Account</Link></Button>
+            <Button variant="outline" className="demo-trigger" onClick={() => setShowDemo(true)}>
+              <Icon name="sliders" size={16} />Demo <span className="demo-role">{demoRole}</span><Icon name="down" size={14} />
+            </Button>
+          </div>
         </header>
         <main id="academy-content" className="workspace-content" tabIndex={-1}>{children}</main>
       </div>

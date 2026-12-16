@@ -54,6 +54,7 @@ body {
 .workspace-profile { display: flex; align-items: center; gap: 10px; padding: 15px 7px 2px; margin-top: auto; border-top: 1px solid hsl(var(--border)); }
 .avatar { display: grid; place-items: center; flex: 0 0 auto; width: 37px; height: 37px; border-radius: 50%; color: hsl(var(--primary)); background: var(--soft-primary); font-size: 12px; font-weight: 750; }
 .workspace-profile strong, .post-author strong { display: block; font-size: 13px; }
+.workspace-profile strong { overflow-wrap: anywhere; }
 .workspace-profile small, .post-author small { display: block; color: hsl(var(--muted-foreground)); font-size: 12px; }
 .workspace-body { min-width: 0; }
 .workspace-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 67px; padding: 10px clamp(20px, 3.5vw, 48px); background: var(--surface); border-bottom: 1px solid hsl(var(--border)); }
@@ -244,7 +245,8 @@ textarea.field { resize: vertical; }
 @media (max-width: 790px) {
   .academy-shell { display: block; }
   .workspace-sidebar, .breadcrumbs { display: none; }
-  .mobile-brand { display: flex; padding: 0; }
+  .mobile-brand { display: flex; min-width: 0; padding: 0; }
+  .mobile-brand strong { overflow: hidden; text-overflow: ellipsis; }
   .workspace-topbar { min-height: 58px; padding: 9px 16px; }
   .brand-mark { width: 34px; height: 34px; }
   .workspace-content { padding: 23px 16px 36px; }

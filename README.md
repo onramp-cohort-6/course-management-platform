@@ -9,7 +9,7 @@ Onramp Cohort 6 — Group 3
 
 ## UI prototype
 
-This is the UI prototype for the Course Management Platform capstone. It runs with sample data in the browser. A full refresh resets the demo.
+The Course Management Platform capstone includes a public course demo and invite-only student accounts. The demo uses sample data in the browser. A full refresh resets the demo.
 
 ## Run locally
 
@@ -21,6 +21,14 @@ npm run dev
 ```
 
 Open [the local workspace](http://localhost:3000). The demo needs no running PostgreSQL instance or API keys.
+
+## Try student accounts
+
+1. Create a local PostgreSQL database and copy `.env.example` to `.env`. Set `DATABASE_URL` for the database, generate a value for `AUTH_SECRET` with `openssl rand -base64 32`, and set `AUTH_URL` to the origin you will open in the browser.
+2. Run `npx prisma migrate deploy` and then `npm run db:invite`. The invite command creates a fresh single-use Atlas Academy student code that expires in 24 hours. Run it again whenever you need a new code.
+3. Go to [Create an account](http://localhost:3000/signup), enter the code, and then sign in. [Your account](http://localhost:3000/account) shows the assigned academy and role. Use **Open course demo** to explore the sample workspace or **Sign out** to end your session.
+
+If you already created the starter `items` table before migrations were introduced, check that it matches `prisma/migrations/20261216090000_baseline_items/migration.sql`. Record that migration with `npx prisma migrate resolve --applied 20261216090000_baseline_items`, then run `npx prisma migrate deploy` to add the account tables.
 
 ## Walk through the demo
 
