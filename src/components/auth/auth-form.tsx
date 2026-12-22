@@ -1,19 +1,22 @@
 'use client';
 
 import { useActionState, useState } from 'react';
+import Link from 'next/link';
 import { Button } from '~/components/ui/button';
-import { login, signup } from '~/server/auth/actions';
-import { maximumPasswordLength, minimumPasswordLength } from '~/server/auth/validation';
+import { activateAdmin, login, signup } from '~/server/auth/actions';
+import { invitationAuthPath, maximumPasswordLength, minimumPasswordLength } from '~/server/auth/validation';
 
-export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
-  const registering = mode === 'signup';
-  const [state, submit, pending] = useActionState(registering ? signup : login, null);
+export function AuthForm({ mode, initialInviteCode = '' }: { mode: 'login' | 'signup' | 'activate'; initialInviteCode?: string }) {
+  const registering = mode !== 'login';
+  const activating = mode === 'activate';
+  const [state, submit, pending] = useActionState(activating ? activateAdmin : registering ? signup : login, null);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [inviteCode, setInviteCode] = useState(initialInviteCode);
 
   return (
     <form action={submit} className="form-stack" aria-busy={pending}>
+      {(!registering || activating) && initialInviteCode && <input type="hidden" name="inviteCode" value={initialInviteCode} />}
       {registering && (
         <label className="field-label">
           Full name
@@ -26,7 +29,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         <input className="field" type="email" name="email" autoComplete="email" required maxLength={254}
           value={email} onChange={(event) => setEmail(event.target.value)} />
       </label>
-      {registering && (
+      {registering && !activating && (
         <label className="field-label">
           Invite code
           <input className="field" name="inviteCode" autoComplete="off" autoCapitalize="off" spellCheck={false}
@@ -45,10 +48,16 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       </div>
       {state?.error && <p className="field-error" role="alert">{state.error}</p>}
       <Button type="submit" className="mt-1 h-10" disabled={pending}>
-        {registering
+        {activating ? (pending ? 'Activating…' : 'Set password and accept') : registering
           ? (pending ? 'Creating account…' : 'Create account')
           : (pending ? 'Signing in…' : 'Sign in')}
       </Button>
+      {registering && (
+        <p className="text-sm">
+          Already have an account?{' '}
+          <Link href={invitationAuthPath('/login', inviteCode)} className="font-semibold text-primary hover:underline">Sign in</Link>
+        </p>
+      )}
     </form>
   );
 }

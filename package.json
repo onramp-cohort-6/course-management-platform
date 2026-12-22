@@ -10,12 +10,14 @@
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
-    "db:invite": "node --env-file-if-exists=.env --experimental-strip-types scripts/issue-demo-invite.mjs"
+    "db:invite": "node --env-file-if-exists=.env --experimental-strip-types scripts/issue-demo-invite.mjs",
+    "db:seed-sa": "node --env-file-if-exists=.env --experimental-strip-types scripts/seed-super-admin.mjs"
   },
   "prisma": {
     "schema": "./prisma/schema.prisma"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
     "@prisma/client": "5.22.0",
     "@radix-ui/react-slot": "^1.2.3",
     "@tanstack/react-query": "^5.90.0",
@@ -28,6 +30,7 @@
     "next-auth": "5.0.0-beta.32",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "sharp": "^0.35.6",
     "superjson": "^2.2.2",
     "tailwind-merge": "^3.3.1",
     "zod": "^3.24.2"

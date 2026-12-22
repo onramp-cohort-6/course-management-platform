@@ -19,7 +19,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           where: { email },
           select: { id: true, email: true, fullName: true, passwordHash: true },
         });
-        const validPassword = await verifyPassword(password, user?.passwordHash);
+        const validPassword = await verifyPassword(password, user?.passwordHash ?? undefined);
         if (!user || !validPassword) return null;
 
         return { id: user.id, email: user.email, name: user.fullName };

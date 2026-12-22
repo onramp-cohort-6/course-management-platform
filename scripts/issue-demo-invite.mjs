@@ -27,10 +27,15 @@ try {
         fullName: 'Demo Invite Issuer',
         role: 'ADMIN',
         passwordHash,
+        memberships: { create: { tenantId: tenant.id, role: 'ADMIN' } },
       },
     });
 
-    if (issuer.tenantId !== tenant.id || issuer.role !== 'ADMIN') {
+    const membership = await transaction.academyMembership.findUnique({
+      where: { userId_tenantId: { userId: issuer.id, tenantId: tenant.id } },
+      select: { role: true },
+    });
+    if (membership?.role !== 'ADMIN') {
       throw new Error('The demo invite issuer must be an Atlas Academy admin.');
     }
 

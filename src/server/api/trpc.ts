@@ -1,21 +1,16 @@
+import type { UserRole } from '@prisma/client';
 import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
 import { ZodError } from 'zod';
+import { getCurrentAccount } from '~/server/auth/accounts';
 
-export type SessionUser = {
-  id: string;
-  role: string;
-};
-
-export type Context = {
-  session: { user: SessionUser } | null;
-};
-
-export async function createTRPCContext(): Promise<Context> {
-  return { session: null };
+export function createTRPCContext() {
+  // Share the database lookup across protected calls in a single HTTP batch.
+  let account: ReturnType<typeof getCurrentAccount> | undefined;
+  return { getAccount: () => (account ??= getCurrentAccount()) };
 }
 
-const t = initTRPC.context<Context>().create({
+const t = initTRPC.context<typeof createTRPCContext>().create({
   transformer: superjson,
   errorFormatter({ shape, error }) {
     return {
@@ -32,21 +27,20 @@ export const createTRPCRouter = t.router;
 
 export const publicProcedure = t.procedure;
 
-export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
-  if (!ctx.session?.user) {
+export const protectedProcedure = publicProcedure.use(async ({ ctx, next }) => {
+  const account = await ctx.getAccount();
+  if (!account) {
     throw new TRPCError({ code: 'UNAUTHORIZED' });
   }
 
-  return next({
-    ctx: { session: ctx.session },
-  });
+  return next({ ctx: { account } });
 });
 
-export const roleProtectedProcedure = (roles: string[]) =>
+export const roleProtectedProcedure = (roles: readonly Extract<UserRole, 'SUPER_ADMIN'>[]) =>
   protectedProcedure.use(({ ctx, next }) => {
-    if (!roles.includes(ctx.session.user.role)) {
+    if (!ctx.account.platformRole || !roles.includes(ctx.account.platformRole)) {
       throw new TRPCError({ code: 'FORBIDDEN' });
     }
 
-    return next({ ctx });
+    return next();
   });
