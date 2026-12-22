@@ -22,6 +22,38 @@ npm run dev
 
 Open [the local workspace](http://localhost:3000). The demo needs no running PostgreSQL instance or API keys.
 
+## Academy logo uploads
+
+The academy creation form accepts an optional PNG, JPEG, or WebP logo of up to 2 MB. The app validates the image, resizes it to fit within 512 × 512 pixels, and stores a WebP copy. The bucket can stay private because the app serves the stored logos.
+
+### Local MinIO
+
+With Docker Desktop running, start the local service. The Compose file builds a pinned MinIO Community Edition release from source and binds both ports to loopback.
+
+```sh
+docker compose -f compose.minio.yml up -d --build
+```
+
+Set the following in `.env`. Compose uses the same access key and secret as the MinIO console login. These example credentials are for local use.
+
+```dotenv
+STORAGE_BUCKET="academy-logos"
+STORAGE_REGION="us-east-1"
+STORAGE_ENDPOINT="http://127.0.0.1:9000"
+STORAGE_FORCE_PATH_STYLE="true"
+STORAGE_ACCESS_KEY_ID="academy-dev"
+STORAGE_SECRET_ACCESS_KEY="academy-dev-local-only"
+```
+
+Open the [MinIO console](http://localhost:9001), create a private bucket named `academy-logos`, and restart the Next.js dev server after saving `.env`.
+
+### Production storage
+
+- For AWS S3, set `STORAGE_BUCKET` and `STORAGE_REGION`, leave `STORAGE_ENDPOINT` empty, and set `STORAGE_FORCE_PATH_STYLE=false`. The app supports the AWS SDK's default credential chain when explicit storage credentials are omitted.
+- For Cloudflare R2, set `STORAGE_BUCKET`, `STORAGE_REGION=auto`, `STORAGE_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, and the R2 access key and secret.
+
+Grant the app permission to read, write, and delete objects under the `academy-logos/` prefix. Deletion lets the app clean up a logo if academy creation fails after upload.
+
 ## Try student accounts
 
 1. Create a local PostgreSQL database and copy `.env.example` to `.env`. Set `DATABASE_URL` for the database, generate a value for `AUTH_SECRET` with `openssl rand -base64 32`, and set `AUTH_URL` to the origin you will open in the browser.
