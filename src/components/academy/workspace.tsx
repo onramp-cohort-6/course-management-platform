@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { academiesPath } from '~/modules/super-admin/routes';
 import { useParams, useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '~/components/ui/button';
@@ -108,6 +109,7 @@ function DemoSwitcher({ academyId, mode, courseId, onClose }: { academyId: Acade
           <option value="learn">Student</option><option value="teach">Instructor</option>
         </select></label>
         <div className="form-actions"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button>Switch view <Icon name="arrow" size={16} /></Button></div>
+        <Link href={academiesPath} className="text-sm font-semibold text-primary hover:underline">Open Super Admin</Link>
       </form>
     </Modal>
   );

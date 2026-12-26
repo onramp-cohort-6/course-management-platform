@@ -1,7 +1,7 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createTRPCClient, httpBatchLink, routerType } from '@trpc/client';
+import { createTRPCClient, httpBatchLink, httpLink, routerType, splitLink } from '@trpc/client';
 import { createTRPCContext } from '@trpc/tanstack-react-query';
 import { useState } from 'react';
 import superjson from 'superjson';
@@ -11,27 +11,19 @@ export const { TRPCProvider, useTRPC } = createTRPCContext({
   router: routerType<AppRouter>(),
 });
 
-function makeQueryClient() {
-  return new QueryClient();
-}
-
-let browserQueryClient: QueryClient | undefined;
-
-function getQueryClient() {
-  if (typeof window === 'undefined') return makeQueryClient();
-  browserQueryClient ??= makeQueryClient();
-  return browserQueryClient;
-}
-
 export function TRPCReactProvider({ children }: { children: React.ReactNode }) {
-  const queryClient = getQueryClient();
+  const [queryClient] = useState(() => new QueryClient());
   const [trpcClient] = useState(() =>
     createTRPCClient({
       router: routerType<AppRouter>(),
       links: [
-        httpBatchLink({
-          url: '/api/trpc',
-          transformer: superjson,
+        splitLink({
+          condition: ({ input }) => input instanceof FormData,
+          true: httpLink({
+            url: '/api/trpc',
+            transformer: { serialize: (value) => value, deserialize: (value) => superjson.deserialize(value) },
+          }),
+          false: httpBatchLink({ url: '/api/trpc', transformer: superjson }),
         }),
       ],
     }),
