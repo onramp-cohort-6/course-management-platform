@@ -17,7 +17,8 @@ const adminInvitationSchema = z.object({
   recipientEmail: z.string().nullable(),
   emailSentAt: z.date().nullable(),
   canRetry: z.boolean(),
-  status: z.enum(['Accepted', 'Expired', 'Pending']),
+  recoveryRequested: z.boolean(),
+  status: z.enum(['Accepted', 'Expired', 'Pending', 'Revoked', 'Approved', 'Declined']),
 });
 
 export const tenantSchema = z.object({
@@ -41,7 +42,8 @@ export const createTenantInputSchema = z.object({
   logoUrl: optionalLogo,
 });
 
-export const inviteAdminInputSchema = tenantBySlugInputSchema.extend({ email: adminEmailSchema });
+export const declineAdminRecoveryInputSchema = tenantBySlugInputSchema.extend({ id: z.string().min(1) });
+export const inviteAdminInputSchema = tenantBySlugInputSchema.extend({ email: adminEmailSchema, requestId: z.string().min(1).optional() });
 const academyFormInputSchema = createTenantInputSchema.omit({ logoUrl: true }).extend({
   logo: z.instanceof(File).optional(),
 });

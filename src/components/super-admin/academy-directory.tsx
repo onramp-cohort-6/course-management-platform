@@ -47,7 +47,7 @@ export function AcademyDirectory() {
         ) : academies.length === 0 ? <EmptyState icon="academy" title="No academies yet" /> : results.length === 0 ? <EmptyState icon="academy" title="No matching academies" /> : (
           <ul className="mt-3 divide-y">
             {results.map(({ name, slug, hasAdmin, inviteCodes }) => {
-              const status = hasAdmin
+              const status = inviteCodes.some((invite) => invite.recoveryRequested) ? 'Review request' : hasAdmin
                 ? 'Admin onboarded'
                 : inviteCodes.some((invite) => invite.status === 'Pending')
                   ? 'Invite pending'

@@ -71,20 +71,48 @@ model AcademyMembership {
   @@index([tenantId, role])
 }
 
+enum RecoveryDecision {
+  APPROVED
+  DECLINED
+}
+
 model InviteCode {
-  id              String      @id @default(cuid())
-  tenantId        String
-  tenant          Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  codeHash        String      @unique
-  recipientUserId String?
-  recipientUser   User?       @relation("InviteRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
-  emailSentAt     DateTime?
-  role            AcademyRole
-  createdById     String
-  createdBy       User        @relation(fields: [createdById], references: [id])
-  expiresAt       DateTime
-  usedAt          DateTime?
-  createdAt       DateTime    @default(now())
+  id                  String                   @id @default(cuid())
+  tenantId            String
+  tenant              Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  codeHash            String                   @unique
+  recipientUserId     String?
+  recipientUser       User?                    @relation("InviteRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
+  emailSentAt         DateTime?
+  role                AcademyRole
+  createdById         String
+  createdBy           User                     @relation(fields: [createdById], references: [id])
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  recoveryRequestedAt DateTime?
+  recoveryDecision    RecoveryDecision?
+  verifications       InvitationVerification[]
+  usedAt              DateTime?
+  createdAt           DateTime                 @default(now())
 
   @@index([tenantId])
+}
+
+model InvitationVerification {
+  inviteId  String
+  invite    InviteCode @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  email     String
+  hash      String
+  expiresAt DateTime
+  attempts  Int        @default(0)
+
+  @@id([inviteId, email])
+}
+
+model VerificationLimit {
+  key       String @id
+  expiresAt DateTime
+  count     Int
+
+  @@index([expiresAt])
 }

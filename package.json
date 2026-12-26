@@ -11,7 +11,8 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "db:invite": "node --env-file-if-exists=.env --experimental-strip-types scripts/issue-demo-invite.mjs",
-    "db:seed-sa": "node --env-file-if-exists=.env --experimental-strip-types scripts/seed-super-admin.mjs"
+    "db:seed-sa": "node --env-file-if-exists=.env --experimental-strip-types scripts/seed-super-admin.mjs",
+    "test:invitations": "playwright test"
   },
   "prisma": {
     "schema": "./prisma/schema.prisma"
@@ -37,6 +38,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.15.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

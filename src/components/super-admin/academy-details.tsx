@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTRPC } from '~/trpc/react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -21,6 +21,14 @@ export function MissingAcademy() {
 
 export function AcademyDetails({ slug }: { slug: string }) {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  function refreshInvitations() {
+    void queryClient.invalidateQueries({ queryKey: trpc.tenants.bySlug.queryKey({ slug }) });
+    void queryClient.invalidateQueries({ queryKey: trpc.tenants.list.queryKey() });
+  }
+  const approve = useMutation(trpc.tenants.inviteAdmin.mutationOptions({ onSuccess: refreshInvitations }));
+  const decline = useMutation(trpc.tenants.declineAdminRecovery.mutationOptions({ onSuccess: refreshInvitations }));
+  const deciding = approve.isPending || decline.isPending;
   const { data: academy, isPending, isError } = useQuery(trpc.tenants.bySlug.queryOptions({ slug }));
   if (isPending) return <p role="status" className="muted">Loading academy…</p>;
   if (isError) return <p role="alert">Could not load the academy.</p>;
@@ -42,9 +50,11 @@ export function AcademyDetails({ slug }: { slug: string }) {
       </div>
       <section className="panel form-stack" aria-labelledby="invitation-heading">
         <h2 id="invitation-heading">Admin invitations</h2>
+        {decline.isError && <p role="alert" className="field-error">{decline.error.message}</p>}
+        {approve.isError && <p role="alert" className="field-error">{approve.error.message}</p>}
         {academyInvites.length === 0 ? <p className="muted">No Admin invitations yet.</p> : (
           <ul className="divide-y">
-            {academyInvites.map(({ id, createdAt, status, recipientEmail, emailSentAt, canRetry }) => (
+            {academyInvites.map(({ id, createdAt, status, recipientEmail, emailSentAt, canRetry, recoveryRequested }) => (
               <li key={id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0 break-words">
                   {recipientEmail && <p>{recipientEmail}</p>}
@@ -53,9 +63,18 @@ export function AcademyDetails({ slug }: { slug: string }) {
                     <InvitationDelivery id={id} slug={slug} delivery={emailSentAt ? 'accepted' : 'failed'} canRetry={canRetry} />
                   )}
                 </div>
-                <span className={'status-pill ' + (status === 'Accepted' ? 'published' : 'draft')}>
+                {recoveryRequested && recipientEmail ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button disabled={deciding} onClick={() => approve.mutate({ slug, email: recipientEmail, requestId: id })}>
+                      Approve and send new invitation
+                    </Button>
+                    <Button variant="outline" disabled={deciding} onClick={() => decline.mutate({ slug, id })}>
+                      Decline
+                    </Button>
+                  </div>
+                ) : <span className={'status-pill ' + (status === 'Accepted' ? 'published' : 'draft')}>
                   {status}
-                </span>
+                </span>}
               </li>
             ))}
           </ul>

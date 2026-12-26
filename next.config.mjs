@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  distDir: process.env.INVITATION_TEST_SERVER === '1' ? '.next/invitation-tests' : '.next',
   reactStrictMode: true,
   redirects() {
     return [

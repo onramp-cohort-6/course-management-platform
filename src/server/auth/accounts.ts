@@ -1,5 +1,7 @@
+import { sendEmail } from '../email/send-email';
 import { Prisma, type UserRole } from '@prisma/client';
 import { prismaDb } from 'prisma/prismaDb';
+import { verificationHash, verifyInvitationEmail } from './invitation-verification';
 import { auth } from './config';
 import { digestInviteCode, hashPassword } from './secrets';
 
@@ -12,23 +14,109 @@ export const accountRoleLabels = {
   STUDENT: 'Student',
 } satisfies Record<UserRole, string>;
 
-export async function createInvitedAccount({ fullName, email, password, inviteCode }: SignupInput) {
+class ExistingMemberError extends Error {}
+
+const registrationRoles = { in: ['STUDENT', 'INSTRUCTOR'] } satisfies Prisma.EnumAcademyRoleFilter;
+
+function expiredAdmin(code: string) {
+  return {
+    codeHash: digestInviteCode(code), role: 'ADMIN' as const, usedAt: null,
+    expiresAt: { lte: new Date() }, recipientUserId: { not: null },
+  };
+}
+
+export function findExpiredAdminInvitation(code: string) {
+  return prismaDb.inviteCode.findUnique({
+    where: {
+      ...expiredAdmin(code),
+      OR: [{ revokedAt: null }, { recoveryDecision: { not: null } }],
+    },
+    select: {
+      id: true, tenantId: true, recipientUserId: true, recoveryRequestedAt: true, recoveryDecision: true, revokedAt: true,
+      recipientUser: { select: { email: true } },
+      createdBy: { select: { email: true } },
+      tenant: { select: { name: true } },
+    },
+  });
+}
+
+export async function verifySignupEmail(inviteCode: string, email: string, code?: string) {
+  const now = new Date();
+  const invite = await prismaDb.inviteCode.findUnique({
+    where: {
+      ...availableInvitation(inviteCode, now), role: registrationRoles, recipientUserId: null,
+    },
+    select: { id: true },
+  });
+  if (!invite) {
+    return { error: 'This invitation is unavailable. Ask your academy for a new invitation.' };
+  }
+  if (await prismaDb.user.findUnique({ where: { email, passwordHash: { not: null } } })) {
+    return { error: 'You already have an account. Sign in to accept this invitation.' };
+  }
+  return verifyInvitationEmail(invite.id, inviteCode, email, code);
+}
+
+export async function requestAdminReplacement(code: string, verificationCode?: string) {
+  const invite = await findExpiredAdminInvitation(code);
+  if (!invite?.recipientUser || invite.revokedAt) return { error: 'This invitation is unavailable.' };
+  if (invite.recipientUserId && await prismaDb.academyMembership.findUnique({
+    where: { userId_tenantId: { userId: invite.recipientUserId, tenantId: invite.tenantId } },
+  })) return { error: 'You already belong to this academy. Ask your academy about role changes.' };
+  const email = invite.recipientUser.email;
+  if (invite.recoveryRequestedAt) return { requested: true };
+  const check = await verifyInvitationEmail(invite.id, code, email, verificationCode);
+  if (!check.proof) return check;
+
+  const proofHash = verificationHash(email, code, check.proof);
+  try {
+    await prismaDb.$transaction(async (tx) => {
+      await tx.inviteCode.update({
+        where: {
+          ...expiredAdmin(code), revokedAt: null, recoveryRequestedAt: null, recipientUser: { email },
+          verifications: { some: { email, hash: proofHash, expiresAt: { gt: new Date() } } },
+        },
+        data: { recoveryRequestedAt: new Date() },
+      });
+      await tx.invitationVerification.deleteMany({ where: { inviteId: invite.id } });
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2002') return { requested: true };
+      if (error.code === 'P2025') return { error: 'This invitation is unavailable.' };
+    }
+    throw error;
+  }
+  await sendEmail(invite.createdBy.email, {
+    subject: 'Admin invitation replacement requested',
+    text: email + ' requested a new Admin invitation for ' + invite.tenant.name +
+      '. Review the request in the academy’s Admin invitations panel.',
+  });
+  return { requested: true };
+}
+
+export async function createInvitedAccount({ fullName, email, password, inviteCode }: SignupInput, proof: string) {
+  if (!/^[a-f0-9]{64}$/.test(proof)) return 'invalid_invite';
   const passwordHash = await hashPassword(password);
 
   try {
     await prismaDb.$transaction(async (transaction) => {
-      const invite = await claimInvitation(transaction, inviteCode);
-
-      await transaction.user.create({
-        data: {
-          fullName,
-          email,
-          passwordHash,
-          tenantId: invite.tenantId,
-          role: invite.role,
-          memberships: { create: { tenantId: invite.tenantId, role: invite.role } },
-        },
+      const invite = await claimInvitation(transaction, inviteCode, undefined, {
+        role: registrationRoles,
+        verifications: { some: {
+          email, hash: verificationHash(email, inviteCode, proof), expiresAt: { gt: new Date() },
+        } },
       });
+      const data = {
+        fullName, passwordHash, role: invite.role, tenantId: invite.tenantId,
+        memberships: { create: { tenantId: invite.tenantId, role: invite.role } },
+      };
+      const existing = await transaction.user.findUnique({ where: { email }, select: { id: true } });
+      if (existing) {
+        await transaction.user.update({ where: { id: existing.id, passwordHash: null }, data });
+      } else {
+        await transaction.user.create({ data: { email, ...data } });
+      }
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
@@ -37,7 +125,6 @@ export async function createInvitedAccount({ fullName, email, password, inviteCo
     }
     throw error;
   }
-
   return 'created';
 }
 
@@ -45,6 +132,7 @@ function availableInvitation(code: string, now: Date) {
   return {
     codeHash: digestInviteCode(code),
     usedAt: null,
+    revokedAt: null,
     expiresAt: { gt: now },
   } satisfies Prisma.InviteCodeWhereUniqueInput;
 }
@@ -55,23 +143,24 @@ function invitationRecipient(userId?: string) {
     : { recipientUserId: null };
 }
 
-function claimInvitation(transaction: Prisma.TransactionClient, code: string, userId?: string) {
+function claimInvitation(transaction: Prisma.TransactionClient, code: string, userId?: string, verification?: Prisma.InviteCodeWhereInput) {
   const now = new Date();
   return transaction.inviteCode.update({
     where: {
       ...availableInvitation(code, now),
       ...invitationRecipient(userId),
+      AND: verification,
     },
-    data: { usedAt: now },
+    data: { usedAt: now, verifications: { deleteMany: {} } },
     select: { tenantId: true, role: true, tenant: { select: { slug: true } } },
   });
 }
 
-export function findAvailableInvitation(code: string, account: { id: string }) {
+export function findAvailableInvitation(code: string, account?: { id: string }) {
   return prismaDb.inviteCode.findUnique({
     where: {
       ...availableInvitation(code, new Date()),
-      ...invitationRecipient(account.id),
+      ...invitationRecipient(account?.id),
     },
     select: { role: true, tenant: { select: { name: true } } },
   });
@@ -86,9 +175,11 @@ export async function acceptAcademyInvitation(code: string, account: { id: strin
         data: { userId: account.id, tenantId: invite.tenantId, role: invite.role },
         skipDuplicates: true,
       });
+      if (!result.count && invite.role === 'ADMIN') throw new ExistingMemberError();
       return { slug: invite.tenant.slug, alreadyMember: result.count === 0 };
     });
   } catch (error) {
+    if (error instanceof ExistingMemberError) return 'already-member' as const;
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') return null;
     throw error;
   }
@@ -105,11 +196,20 @@ export async function findLinkedAdminInvitation(code: string) {
 export async function activateInvitedAdmin({ inviteCode, email, fullName, password }: SignupInput) {
   const passwordHash = await hashPassword(password);
   try {
-    await prismaDb.$transaction(async (transaction) => {
+    return await prismaDb.$transaction(async (transaction) => {
       const now = new Date();
-      const invite = await transaction.inviteCode.update({
-        where: { ...availableInvitation(inviteCode, now), role: 'ADMIN', recipientUser: { is: { email, passwordHash: null } } },
+      const claimed = await transaction.inviteCode.updateMany({
+        where: {
+          ...availableInvitation(inviteCode, now),
+          role: 'ADMIN',
+          recipientUser: { is: { email, passwordHash: null } },
+        },
         data: { usedAt: now },
+      });
+      if (!claimed.count) return false;
+
+      const invite = await transaction.inviteCode.findUniqueOrThrow({
+        where: { codeHash: digestInviteCode(inviteCode) },
         select: { recipientUserId: true, tenantId: true },
       });
       const userId = invite.recipientUserId;
@@ -119,14 +219,13 @@ export async function activateInvitedAdmin({ inviteCode, email, fullName, passwo
         where: { id: userId, passwordHash: null },
         data: { fullName, passwordHash },
       });
-      await transaction.academyMembership.createMany({
+      await transaction.academyMembership.create({
         data: { userId, tenantId: invite.tenantId, role: 'ADMIN' },
-        skipDuplicates: true,
       });
+      return true;
     });
-    return true;
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') return false;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2025', 'P2002'].includes(error.code)) return false;
     throw error;
   }
 }

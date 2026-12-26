@@ -23,6 +23,7 @@ const tenantSummary = {
     orderBy: { createdAt: 'desc' },
     select: {
       id: true, createdAt: true, expiresAt: true, usedAt: true, emailSentAt: true,
+      revokedAt: true, recoveryRequestedAt: true, recoveryDecision: true,
       recipientUser: { select: { email: true } },
     },
   },
@@ -32,13 +33,18 @@ function withInviteStatuses({ memberships, ...tenant }: Prisma.TenantGetPayload<
   return {
     ...tenant,
     hasAdmin: memberships.length > 0,
-    inviteCodes: tenant.inviteCodes.map(({ id, createdAt, usedAt, expiresAt, emailSentAt, recipientUser }) => ({
+    inviteCodes: tenant.inviteCodes.map(({ id, createdAt, usedAt, expiresAt, emailSentAt, recipientUser, revokedAt, recoveryRequestedAt, recoveryDecision }) => ({
       id,
       createdAt,
       recipientEmail: recipientUser?.email ?? null,
       emailSentAt,
-      canRetry: Boolean(recipientUser && !usedAt && expiresAt > now && !emailSentAt),
-      status: usedAt ? 'Accepted' as const : expiresAt <= now ? 'Expired' as const : 'Pending' as const,
+      recoveryRequested: Boolean(recoveryRequestedAt && !revokedAt && !usedAt),
+      canRetry: Boolean(recipientUser && !revokedAt && !usedAt && expiresAt > now && !emailSentAt),
+      status: recoveryDecision === 'DECLINED' ? 'Declined' as const
+        : recoveryDecision === 'APPROVED' ? 'Approved' as const
+        : usedAt ? 'Accepted' as const
+        : revokedAt ? 'Revoked' as const
+        : expiresAt <= now ? 'Expired' as const : 'Pending' as const,
     })),
   };
 }
@@ -87,14 +93,32 @@ const deliverySelection = {
   tenant: { select: { name: true } },
 } satisfies Prisma.InviteCodeSelect;
 
-async function createAdminInvitation(tx: Prisma.TransactionClient, tenantId: string, email: string, createdById: string) {
+async function createAdminInvitation(tx: Prisma.TransactionClient, tenantId: string, email: string, createdById: string, requestId?: string) {
   const recipient = await tx.user.upsert({
     where: { email },
-    update: {},
+    update: { updatedAt: new Date() },
     create: { email, fullName: email, tenantId, role: 'ADMIN' },
     select: { id: true, role: true },
   });
   if (recipient.role === 'SUPER_ADMIN') throw new PlatformAccountInvitationError();
+
+  if (await tx.academyMembership.findUnique({
+    where: { userId_tenantId: { userId: recipient.id, tenantId } },
+  })) throw new ExistingMemberError();
+
+  const outstanding = { tenantId, recipientUserId: recipient.id, role: 'ADMIN' as const, usedAt: null, revokedAt: null };
+  if (requestId) {
+    await tx.inviteCode.update({
+      where: { id: requestId, ...outstanding, recoveryRequestedAt: { not: null }, recoveryDecision: null, expiresAt: { lte: new Date() } },
+      data: { revokedAt: new Date(), recoveryDecision: 'APPROVED' },
+    });
+  }
+  // A manually issued replacement also fulfills a pending request.
+  await tx.inviteCode.updateMany({
+    where: { ...outstanding, recoveryRequestedAt: { not: null } },
+    data: { revokedAt: new Date(), recoveryDecision: 'APPROVED' },
+  });
+  await tx.inviteCode.updateMany({ where: outstanding, data: { revokedAt: new Date() } });
 
   const id = randomUUID();
   const code = invitationCode(id);
@@ -112,6 +136,7 @@ async function createAdminInvitation(tx: Prisma.TransactionClient, tenantId: str
   });
 }
 
+export class ExistingMemberError extends Error {}
 export class PlatformAccountInvitationError extends Error {}
 
 async function deliverInvitation(invite: Prisma.InviteCodeGetPayload<{ select: typeof deliverySelection }>) {
@@ -139,13 +164,25 @@ async function deliverInvitation(invite: Prisma.InviteCodeGetPayload<{ select: t
   return delivery;
 }
 
-export async function inviteAdmin({ slug, email }: InviteAdminInput, createdById: string) {
+export async function inviteAdmin({ slug, email, requestId }: InviteAdminInput, createdById: string) {
   const invite = await prismaDb.$transaction(async (tx) => {
     const tenant = await tx.tenant.findUniqueOrThrow({ where: { slug }, select: { id: true } });
-    return createAdminInvitation(tx, tenant.id, email, createdById);
+    return createAdminInvitation(tx, tenant.id, email, createdById, requestId);
   });
   const delivery = await deliverInvitation(invite);
   return { id: invite.id, recipientEmail: email, delivery };
+}
+
+export async function declineAdminRecovery(slug: string, id: string) {
+  const result = await prismaDb.inviteCode.updateMany({
+    where: {
+      id, tenant: { slug }, role: 'ADMIN', recipientUserId: { not: null },
+      recoveryRequestedAt: { not: null }, recoveryDecision: null,
+      usedAt: null, revokedAt: null, expiresAt: { lte: new Date() },
+    },
+    data: { revokedAt: new Date(), recoveryDecision: 'DECLINED' },
+  });
+  return result.count === 1;
 }
 
 export async function resendAdminInvitation(slug: string, id: string) {
@@ -154,7 +191,9 @@ export async function resendAdminInvitation(slug: string, id: string) {
       id,
       role: 'ADMIN',
       tenant: { slug },
+      recipientUser: { memberships: { none: { tenant: { slug } } } },
       usedAt: null,
+      revokedAt: null,
       expiresAt: { gt: new Date() },
     },
     select: deliverySelection,

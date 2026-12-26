@@ -28,7 +28,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
       {code && <p className="muted mb-4">Sign in to accept your academy invitation.</p>}
       <AuthForm key={code} mode="login" initialInviteCode={code} />
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
-        <Link href={invitationAuthPath('/signup', code)} className="font-semibold text-primary hover:underline">Create an account</Link>
+        <Link href={invitationAuthPath('/signup', code)} className="font-semibold text-primary hover:underline">Use an invitation</Link>
         <Link href="/" className="text-muted-foreground hover:underline">Explore course demo</Link>
       </div>
     </>

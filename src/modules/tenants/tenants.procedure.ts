@@ -3,10 +3,10 @@ import { TRPCError } from '@trpc/server';
 import { roleProtectedProcedure } from '~/server/api/trpc';
 import { AcademyLogoStorageError, InvalidAcademyLogoError } from '~/server/storage/academy-logos';
 import {
-  createTenantRequestSchema, createTenantOutputSchema, invitationDeliverySchema, inviteAdminInputSchema,
+  declineAdminRecoveryInputSchema, createTenantRequestSchema, createTenantOutputSchema, invitationDeliverySchema, inviteAdminInputSchema,
   inviteAdminOutputSchema, listTenantsOutputSchema, resendAdminInvitationInputSchema, tenantBySlugInputSchema, tenantSchema,
 } from './tenants.dto';
-import { createTenant, findTenantBySlug, inviteAdmin, listTenants, PlatformAccountInvitationError, resendAdminInvitation } from './tenants.service';
+import { declineAdminRecovery, ExistingMemberError, createTenant, findTenantBySlug, inviteAdmin, listTenants, PlatformAccountInvitationError, resendAdminInvitation } from './tenants.service';
 
 const superAdminProcedure = roleProtectedProcedure(['SUPER_ADMIN']);
 
@@ -32,6 +32,9 @@ export const createTenantProcedure = superAdminProcedure
       if (error instanceof AcademyLogoStorageError) {
         throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: error.message, cause: error.cause });
       }
+      if (error instanceof ExistingMemberError) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'This person already belongs to this academy. Manage role changes separately.' });
+      }
       if (error instanceof PlatformAccountInvitationError) {
         throw new TRPCError({ code: 'CONFLICT', message: 'Use an academy Admin email address instead of a Super Admin account.' });
       }
@@ -50,6 +53,9 @@ export const inviteAdminProcedure = superAdminProcedure
     try {
       return await inviteAdmin(input, ctx.account.id);
     } catch (error) {
+      if (error instanceof ExistingMemberError) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'This person already belongs to this academy. Manage role changes separately.' });
+      }
       if (error instanceof PlatformAccountInvitationError) {
         throw new TRPCError({ code: 'CONFLICT', message: 'Use an academy Admin email address instead of a Super Admin account.' });
       }
@@ -57,6 +63,14 @@ export const inviteAdminProcedure = superAdminProcedure
         throw new TRPCError({ code: 'NOT_FOUND', message: 'The academy or invite issuer is unavailable.' });
       }
       throw error;
+    }
+  });
+
+export const declineAdminRecoveryProcedure = superAdminProcedure
+  .input(declineAdminRecoveryInputSchema)
+  .mutation(async ({ input }) => {
+    if (!await declineAdminRecovery(input.slug, input.id)) {
+      throw new TRPCError({ code: 'CONFLICT', message: 'This request is no longer pending. Refresh the academy.' });
     }
   });
 

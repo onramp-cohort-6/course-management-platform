@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AcceptInvitationForm } from '~/components/auth/accept-invitation-form';
-import { AuthForm } from '~/components/auth/auth-form';
-import { accountRoleLabels, findAvailableInvitation, findLinkedAdminInvitation, getCurrentAccount } from '~/server/auth/accounts';
+import { AuthForm, PendingRecovery } from '~/components/auth/auth-form';
+import { accountRoleLabels, findAvailableInvitation, findLinkedAdminInvitation, findExpiredAdminInvitation, getCurrentAccount } from '~/server/auth/accounts';
 import { invitationAuthPath, inviteCodeSchema } from '~/server/auth/validation';
 
 export const metadata: Metadata = { title: 'Create an account | Course Workspace', referrer: 'no-referrer' };
@@ -12,6 +12,30 @@ export default async function SignupPage({ searchParams }: PageProps<'/signup'>)
   const parsed = inviteCodeSchema.safeParse(invite);
   const code = parsed.success ? parsed.data : undefined;
   const account = await getCurrentAccount();
+
+  const expired = code ? await findExpiredAdminInvitation(code) : null;
+  if (expired?.recoveryDecision) {
+    return (
+      <>
+        <h1 className="text-2xl font-bold tracking-tight">Admin invitation request</h1>
+        <p className="mt-2" role="status">
+          {expired.recoveryDecision === 'APPROVED'
+            ? 'Your request was approved. Check your email for the new invitation link.'
+            : 'Your request was declined. Contact the Super Admin if you have questions.'}
+        </p>
+      </>
+    );
+  }
+  if (expired) {
+    return (
+      <>
+        <h1 className="text-2xl font-bold tracking-tight">Admin invitation expired</h1>
+        <p className="muted mb-5 mt-2">Request a new invitation for {expired.tenant.name}. We’ll verify the original email address before sending your request to the Super Admin.</p>
+        {expired.recoveryRequestedAt ? <PendingRecovery />
+          : <AuthForm key={code} mode="recover" initialInviteCode={code} />}
+      </>
+    );
+  }
 
   if (account) {
     const invitation = code ? await findAvailableInvitation(code, account) : null;
@@ -39,10 +63,14 @@ export default async function SignupPage({ searchParams }: PageProps<'/signup'>)
     );
   }
 
+  if (invite && (!code || !await findAvailableInvitation(code))) {
+    return <p role="alert">This invitation is unavailable. Contact your academy for a new invitation.</p>;
+  }
+
   return (
     <>
-      <h1 className="text-2xl font-bold tracking-tight">Create an account</h1>
-      <p className="muted mb-5 mt-2">Use your academy invite code to create an account.</p>
+      <h1 className="text-2xl font-bold tracking-tight">Join an academy</h1>
+      <p className="muted mb-5 mt-2">Enter your email and academy invitation code to get a verification code.</p>
       <AuthForm key={code} mode="signup" initialInviteCode={code} />
     </>
   );
