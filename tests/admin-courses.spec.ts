@@ -56,6 +56,7 @@ test('Admin creates drafts and only the assigned instructor or an Admin can publ
   });
   expect((await attempt('courses.publish')).status()).toBe(409);
   expect((await attempt('courseContent.add', { title: 'Unauthorized module', moduleId: null })).status()).toBe(403);
+  expect((await attempt('enrollments.change', { studentId: other.id, action: 'enroll' })).status()).toBe(403);
   expect((await attempt('courses.reassign', { currentId: instructor.id, nextId: other.id })).status()).toBe(403);
   expect(await db.course.findUniqueOrThrow({ where: { id: draft.id } }))
     .toMatchObject({ status: 'DRAFT', instructorId: instructor.id });

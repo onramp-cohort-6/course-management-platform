@@ -25,11 +25,13 @@ const courseSchema = z.object({
 });
 const rowSchema = courseSchema.extend({
   id: z.string(), instructor: courseMemberSchema.omit({ id: true }).nullable(),
+  enrolled: z.number().int(), completed: z.number().int(),
 });
 export const directorySchema = z.object({ courses: z.array(rowSchema), instructors: z.array(courseMemberSchema) });
 export const detailsSchema = z.object({
   course: courseSchema.extend({ courseCode: z.string(), modules: z.array(moduleSchema) }),
   published: z.boolean(), ready: z.boolean(), instructors: z.array(courseMemberSchema),
+  available: z.array(courseMemberSchema), enrollments: z.array(courseMemberSchema.extend({ cancelled: z.boolean() })),
 }).nullable();
 export const assignedSchema = z.array(courseSchema.omit({ instructorId: true }).extend({
   id: z.string(), courseCode: z.string(), ready: z.boolean(),

@@ -36,7 +36,7 @@ export function CourseDirectory({ courses }: { courses: CourseRow[] }) {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm [&_td]:px-5 [&_td]:py-4 [&_th]:px-5 [&_th]:py-3">
             <thead className="bg-muted text-muted-foreground">
-              <tr><th>Course</th><th>Instructor</th><th>Status</th></tr>
+              <tr><th>Course</th><th>Instructor</th><th>Status</th><th>Enrolled students</th><th>Completed</th></tr>
             </thead>
             <tbody>
               {visible.map(course => (
@@ -50,6 +50,13 @@ export function CourseDirectory({ courses }: { courses: CourseRow[] }) {
                   <td><span className={'status-pill bg-muted ' + course.status.toLowerCase()}>
                     {statuses[course.status]}
                   </span></td>
+                  <td>
+                    <Link className="font-semibold text-primary hover:underline" href={'/dashboard/courses/' + course.id}
+                      aria-label={'View enrolled students for ' + course.title}>
+                      {course.enrolled} · View roster
+                    </Link>
+                  </td>
+                  <td>{course.completed}</td>
                 </tr>
               ))}
             </tbody>

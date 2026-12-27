@@ -1,7 +1,8 @@
 import 'server-only';
 import { prismaDb } from 'prisma/prismaDb';
 import { randomBytes } from 'node:crypto';
-import type { DraftInput, AssignmentInput } from './courses.dto';
+import { listAvailableStudents } from '../enrollments/enrollments.service';
+import type { DraftInput, AssignmentInput, CourseRow } from './courses.dto';
 
 async function listInstructors(tenantId: string) {
   const instructors = await prismaDb.academyMembership.findMany({
@@ -13,7 +14,7 @@ async function listInstructors(tenantId: string) {
 }
 
 export async function getCourseDirectory(tenantId: string) {
-  const [instructors, courses] = await Promise.all([
+  const [instructors, courses, completions] = await Promise.all([
     listInstructors(tenantId),
     prismaDb.course.findMany({
       where: { tenantId },
@@ -21,10 +22,34 @@ export async function getCourseDirectory(tenantId: string) {
       select: {
         id: true, title: true, status: true, instructorId: true,
         instructor: { select: { fullName: true, email: true } },
+        _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
       },
     }),
+    // Progress is unique per student and lesson. Only return aggregate counts to the app.
+    prismaDb.$queryRaw<{ courseId: string; completed: number }[]>`
+      WITH lessons AS (
+        SELECT m."courseId", l.id, count(*) OVER (PARTITION BY m."courseId") AS total
+        FROM "Course" c
+        JOIN "Module" m ON m."courseId" = c.id
+        JOIN "Lesson" l ON l."moduleId" = m.id
+        WHERE c."tenantId" = ${tenantId} AND l.status = 'PUBLISHED'
+      )
+      SELECT "courseId", count(*)::int AS completed FROM (
+        SELECT l."courseId", p."studentId"
+        FROM lessons l
+        JOIN "LessonProgress" p ON p."lessonId" = l.id
+        JOIN "Enrollment" e ON e."courseId" = l."courseId" AND e."studentId" = p."studentId"
+        WHERE e.status = 'ACTIVE'
+        GROUP BY l."courseId", p."studentId", l.total
+        HAVING count(*) = l.total
+      ) finished GROUP BY "courseId"
+    `,
   ]);
-  return { instructors, courses };
+  const completed = new Map(completions.map(row => [row.courseId, row.completed]));
+  const rows: CourseRow[] = courses.map(({ _count, ...course }) => ({
+    ...course, enrolled: _count.enrollments, completed: completed.get(course.id) ?? 0,
+  }));
+  return { instructors, courses: rows };
 }
 
 export async function getCourseDetails(tenantId: string, courseId: string) {
@@ -42,15 +67,25 @@ export async function getCourseDetails(tenantId: string, courseId: string) {
           },
         },
       },
+      enrollments: {
+        orderBy: [{ student: { fullName: 'asc' } }, { studentId: 'asc' }],
+        select: { status: true, student: { select: { id: true, fullName: true, email: true } } },
+      },
     },
   });
   if (!course) return null;
 
   const published = course.status === 'PUBLISHED';
-  const instructors = await listInstructors(tenantId);
+  const [instructors, available] = await Promise.all([
+    listInstructors(tenantId),
+    published ? listAvailableStudents(tenantId, courseId) : [],
+  ]);
   const ready = Boolean(course.instructorId) && course.modules.some(module =>
     module.lessons.some(lesson => lesson.status === 'PUBLISHED'));
-  return { course, published, ready, instructors };
+  const enrollments = course.enrollments.map(({ student, status }) => ({
+    ...student, cancelled: status === 'CANCELLED',
+  }));
+  return { course, published, ready, instructors, available, enrollments };
 }
 
 export async function createDraft(tenantId: string, input: DraftInput) {

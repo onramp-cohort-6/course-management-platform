@@ -4,6 +4,7 @@ import { getServerCaller } from '~/trpc/server';
 import { PublishCourse } from '~/components/academy/publish-course';
 import { CourseContent } from './course-content';
 import { Assignment } from './assignment';
+import { Roster } from './roster';
 import { requireAdmin } from '~/server/auth/require-admin';
 
 export default async function RosterPage({ params }: { params: Promise<{ courseId: string }> }) {
@@ -11,7 +12,7 @@ export default async function RosterPage({ params }: { params: Promise<{ courseI
   const { courseId } = await params;
   const details = await getServerCaller().courses.details({ tenantId: tenant.id, courseId });
   if (!details) notFound();
-  const { course, published, ready, instructors } = details;
+  const { course, published, ready, instructors, available, enrollments } = details;
 
   return (
     <>
@@ -28,6 +29,8 @@ export default async function RosterPage({ params }: { params: Promise<{ courseI
       <Assignment key={courseId + course.instructorId} tenantId={tenant.id} courseId={courseId}
         currentId={course.instructorId} instructors={instructors} />
       <CourseContent key={'content-' + courseId} tenantId={tenant.id} courseId={courseId} modules={course.modules} editable={course.status !== 'ARCHIVED'} />
+      <Roster key={courseId} tenantId={tenant.id} courseId={courseId} published={published}
+        available={available} enrollments={enrollments} />
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { enrollmentsRouter } from '~/modules/enrollments/enrollments.router';
 import { courseContentRouter } from '~/modules/course-content/course-content.router';
 import { coursesRouter } from '~/modules/courses/courses.router';
 import { academySettingsRouter } from '~/modules/academy-settings/academy-settings.router';
@@ -12,6 +13,7 @@ export const appRouter = createTRPCRouter({
   academySettings: academySettingsRouter,
   courses: coursesRouter,
   courseContent: courseContentRouter,
+  enrollments: enrollmentsRouter,
   dashboard: dashboardRouter,
   invitations: invitationsRouter,
   items: itemsRouter,
