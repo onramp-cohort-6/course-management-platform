@@ -6,7 +6,7 @@ import { digestInviteCode } from '~/server/auth/secrets';
 import { buildAdminInvitation } from '~/server/email/admin-invitation';
 import { sendEmail } from '~/server/email/send-email';
 import type { InviteAdminInput } from '../tenants/tenants.dto';
-import type { MemberRole, InvitationRecipient } from './invitations.dto';
+import { invitationEmailSchema, type MemberRole, type BulkRole, type InvitationRecipient } from './invitations.dto';
 
 export function outstandingInvitations(tenantId: string) {
   return {
@@ -41,6 +41,39 @@ export async function revokeInvitation(tenantId: string, userId: string, invitat
   return count > 0;
 }
 
+export async function inviteMembers(tenantId: string, userId: string, role: BulkRole, emails: string[]) {
+  const results: { email: string; message: string; sent: boolean }[] = [];
+  const seen = new Set<string>();
+  async function send(email: string) {
+    const parsed = invitationEmailSchema.safeParse(email);
+    let message = 'Invalid email';
+    let sent = false;
+    if (parsed.success && seen.has(parsed.data)) {
+      message = 'Duplicate in file';
+    } else if (parsed.success) {
+      seen.add(parsed.data);
+      try {
+        const delivery = await inviteMember(tenantId, userId, role, { email: parsed.data, bulk: true });
+        sent = delivery === 'accepted';
+        message = sent ? 'Sent' : delivery ? 'Delivery unconfirmed. Use Resend.' : 'Admin access required';
+      } catch (error) {
+        if (error instanceof ExistingMemberError) message = 'Already a member';
+        else if (error instanceof PendingInvitationError) message = 'Already invited';
+        else if (error instanceof PlatformAccountInvitationError) message = 'Platform account';
+        else message = 'Could not send';
+      }
+    }
+    return { email, sent, message };
+  }
+
+  // Validate and mark duplicates before each send awaits I/O. Promise.all preserves CSV order.
+  const batchSize = 4;
+  for (let index = 0; index < emails.length; index += batchSize) {
+    results.push(...await Promise.all(emails.slice(index, index + batchSize).map(send)));
+  }
+  return results;
+}
+
 function invitationCode(id: string) {
   const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
   if (!secret) throw new Error('An auth secret is required to issue Admin invitations.');
@@ -63,11 +96,12 @@ type InvitationOptions = {
   createdById: string;
   requestId?: string;
   role?: MemberRole;
+  bulk?: boolean;
   academyIssuer?: boolean;
 };
 
 export async function createAcademyInvitation(tx: Prisma.TransactionClient, options: InvitationOptions) {
-  const { tenantId, email, createdById, requestId, role = 'ADMIN', academyIssuer } = options;
+  const { tenantId, email, createdById, requestId, role = 'ADMIN', bulk, academyIssuer } = options;
   const recipient = await tx.user.upsert({
     where: { email },
     update: { updatedAt: new Date() },
@@ -81,6 +115,10 @@ export async function createAcademyInvitation(tx: Prisma.TransactionClient, opti
   })) throw new ExistingMemberError();
 
   const outstanding = { tenantId, recipientUserId: recipient.id, role, usedAt: null, revokedAt: null };
+  if (bulk && await tx.inviteCode.findFirst({
+    where: { ...outstanding, role: { in: ['INSTRUCTOR', 'STUDENT'] }, expiresAt: { gt: new Date() } },
+    select: { id: true },
+  })) throw new PendingInvitationError();
   if (academyIssuer && role === 'ADMIN' && await tx.inviteCode.findFirst({
     where: { ...outstanding, OR: [{ createdBy: { role: 'SUPER_ADMIN' } }, { expiresAt: { gt: new Date() } }] },
     select: { id: true },
@@ -158,7 +196,7 @@ export async function inviteMember(
     });
     if (!membership) return null;
     if ('email' in recipient) {
-      return createAcademyInvitation(tx, { tenantId, email: recipient.email, createdById: userId, role, academyIssuer: true });
+      return createAcademyInvitation(tx, { tenantId, email: recipient.email, createdById: userId, role, bulk: recipient.bulk, academyIssuer: true });
     }
 
     const where = {

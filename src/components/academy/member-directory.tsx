@@ -7,6 +7,7 @@ import { useTRPC } from '~/trpc/react';
 import { toast } from '~/components/ui/toaster';
 import { Button } from '~/components/ui/button';
 import { Icon } from './icon';
+import { BulkInvitation } from './bulk-invitation';
 import { MemberInvitation } from './member-invitation';
 
 import type { DirectoryInput, MemberDirectoryData } from '~/modules/dashboard/dashboard.dto';
@@ -23,7 +24,7 @@ export function MemberDirectory({ title, tenantId, role, members, invitations }:
     onError: error => toast.error(error.message),
     onSettled: () => router.refresh(),
   }));
-  const [open, setOpen] = useState<'single'>();
+  const [open, setOpen] = useState<'single' | 'bulk'>();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('All');
   const { mutate: resend, isPending: sending } = useMutation(trpc.invitations.resend.mutationOptions({
@@ -50,6 +51,12 @@ export function MemberDirectory({ title, tenantId, role, members, invitations }:
       <div className="page-heading flex-wrap">
         <h1>{title}</h1>
         <div className="flex flex-wrap gap-2">
+          {role !== 'ADMIN' && <Button className="page-action" variant="outline" onClick={() => {
+            setOpen('bulk');
+            dialog.current?.showModal();
+          }}>
+            <Icon name="upload" size={18} /> Bulk add
+          </Button>}
           <Button className="page-action" onClick={() => {
             setOpen('single');
             dialog.current?.showModal();
@@ -145,9 +152,10 @@ export function MemberDirectory({ title, tenantId, role, members, invitations }:
       <dialog ref={dialog} aria-labelledby="invite-title" onClose={() => setOpen(undefined)}
         className="panel m-auto w-[calc(100%-2rem)] max-w-md !p-6 text-foreground backdrop:bg-black/40">
         <div className="section-heading">
-          <h2 id="invite-title">{'Add ' + label}</h2>
+          <h2 id="invite-title">{open === 'bulk' ? 'Bulk add ' + title : 'Add ' + label}</h2>
           <Button variant="ghost" onClick={() => dialog.current?.close()}>Close</Button>
         </div>
+        {open === 'bulk' && role !== 'ADMIN' && <BulkInvitation tenantId={tenantId} role={role} />}
         {open === 'single' && <MemberInvitation tenantId={tenantId} role={role} onSent={() => dialog.current?.close()} />}
       </dialog>
     </>

@@ -102,6 +102,33 @@ for (const role of ['ADMIN', 'STUDENT', 'INSTRUCTOR'] as const) {
 }
 
 for (const role of ['STUDENT', 'INSTRUCTOR'] as const) {
+  test('Bulk invitations for ' + role, async ({ tenantId, page }) => {
+    const admin = await db.user.create({ data: {
+      email: 'admin-' + email, fullName: 'Admin', role: 'ADMIN', tenantId,
+      passwordHash: await hashPassword(password),
+      memberships: { create: { tenantId, role: 'ADMIN' } },
+    } });
+    await signIn(page, admin.email);
+    await page.getByRole('link', { name: role === 'INSTRUCTOR' ? 'Instructors' : 'Students' }).first().click();
+    await page.getByRole('button', { name: 'Bulk add' }).click();
+    const file = {
+      name: 'members.csv', mimeType: 'text/csv',
+      buffer: Buffer.from(['email', email, email.toUpperCase(), 'invalid', admin.email].join('\r\n')),
+    };
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('CSV file').setInputFiles(file);
+    await expect(dialog).toContainText('Duplicate in file');
+    await dialog.getByRole('button', { name: 'Send invitations' }).click();
+    await expect(dialog).toContainText('Already a member');
+    await expect(dialog).toContainText('Invalid email');
+    await message();
+    const invite = await db.inviteCode.findFirstOrThrow({ where: { tenantId, role } });
+    await dialog.getByLabel('CSV file').setInputFiles(file);
+    await dialog.getByRole('button', { name: 'Send invitations' }).click();
+    await expect(dialog).toContainText('Already invited');
+    expect(await db.inviteCode.findMany({ where: { tenantId, role } })).toEqual([invite]);
+  });
+
   test('Email invitation creates a ' + role + ' account without a verification code', async ({ tenantId, page }) => {
     const user = await db.user.create({ data: { email, fullName: email, role, tenantId } });
     const invite = await invitation(tenantId, role, user.id);

@@ -1,11 +1,11 @@
 import { TRPCError } from '@trpc/server';
 import { adminProcedure } from '~/server/api/trpc';
 import {
-  deliveryOutputSchema, resendInputSchema,
+  bulkInputSchema, bulkOutputSchema, deliveryOutputSchema, resendInputSchema,
   revokeInputSchema, revokeOutputSchema, sendInputSchema, type MemberRole,
 } from './invitations.dto';
 import {
-  inviteMember, revokeInvitation,
+  inviteMember, inviteMembers, revokeInvitation,
   ExistingMemberError, PendingInvitationError, PlatformAccountInvitationError,
 } from './invitations.service';
 
@@ -44,3 +44,6 @@ export const revokeProcedure = adminProcedure.input(revokeInputSchema).output(re
     if (!revoked) throw new TRPCError({ code: 'CONFLICT', message: 'This invitation is no longer pending.' });
     return { success: true };
   });
+
+export const bulkProcedure = adminProcedure.input(bulkInputSchema).output(bulkOutputSchema)
+  .mutation(({ ctx, input }) => inviteMembers(ctx.tenantId, ctx.account.id, input.role, input.emails));
