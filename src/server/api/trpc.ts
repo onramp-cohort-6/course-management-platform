@@ -1,7 +1,8 @@
 import type { UserRole } from '@prisma/client';
 import { initTRPC, TRPCError } from '@trpc/server';
 import superjson from 'superjson';
-import { ZodError } from 'zod';
+import { prismaDb } from 'prisma/prismaDb';
+import { z, ZodError } from 'zod';
 import { getCurrentAccount } from '~/server/auth/accounts';
 
 export function createTRPCContext() {
@@ -43,4 +44,19 @@ export const roleProtectedProcedure = (roles: readonly Extract<UserRole, 'SUPER_
     }
 
     return next();
+  });
+
+const academyInput = z.object({ academy: z.string().trim().toLowerCase().min(1).max(60) });
+
+/** Requires a Student membership in the academy named by `input.academy`. */
+export const studentProcedure = protectedProcedure
+  .input(academyInput)
+  .use(async ({ ctx, input, next }) => {
+    const membership = await prismaDb.academyMembership.findFirst({
+      where: { userId: ctx.account.id, role: 'STUDENT', tenant: { slug: input.academy } },
+      select: { tenantId: true },
+    });
+    if (!membership) throw new TRPCError({ code: 'FORBIDDEN' });
+
+    return next({ ctx: { tenantId: membership.tenantId } });
   });

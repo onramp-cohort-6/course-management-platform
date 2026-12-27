@@ -53,7 +53,8 @@ export default async function AccountPage({ searchParams }: PageProps<'/account'
       )}
       {memberships.length === 0 && <p className="muted mt-5">You haven’t joined an academy yet.</p>}
       <div className="mt-6 flex flex-wrap gap-3">
-        <Button asChild><Link href="/">Open course demo</Link></Button>
+        {active?.role === 'STUDENT' && <Button asChild><Link href={`/learn/${active.tenant.slug}`}>Open my courses</Link></Button>}
+        <Button asChild variant={active?.role === 'STUDENT' ? 'outline' : 'default'}><Link href="/">Open course demo</Link></Button>
         <Button asChild variant="outline"><Link href="/signup">Accept an invitation</Link></Button>
         <form action={logout}>
           <Button type="submit" variant="outline">Sign out</Button>

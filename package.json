@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "db:invite": "node --env-file-if-exists=.env --experimental-strip-types scripts/issue-demo-invite.mjs",
+    "db:seed-courses": "node --env-file-if-exists=.env scripts/seed-courses.mjs",
     "db:seed-sa": "node --env-file-if-exists=.env --experimental-strip-types scripts/seed-super-admin.mjs",
     "test:invitations": "playwright test"
   },

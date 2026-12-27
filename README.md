@@ -62,6 +62,17 @@ Grant the app permission to read, write, and delete objects under the `academy-l
 
 If you already created the starter `items` table before migrations were introduced, check that it matches `prisma/migrations/20261216090000_baseline_items/migration.sql`. Record that migration with `npx prisma migrate resolve --applied 20261216090000_baseline_items`, then run `npx prisma migrate deploy` to add the account tables.
 
+## Try the student workspace
+
+Signed-in students use real courses from the database at `/learn/<academy>`.
+
+1. Complete the database setup in [Try student accounts](#try-student-accounts).
+2. Run `npx prisma migrate deploy`, then `npm run db:seed-courses -- atlas`. The seed adds JS101, DES101 and GIT101 as published courses and API101 as a draft. You can run it again safely.
+3. Sign in as an Atlas Academy student and choose **Open my courses** on [Your account](http://localhost:3000/account). Choose **Join a course** and enter `JS101`. An unknown code, a draft course or a course from another academy is rejected.
+4. Open a lesson, read its materials and choose **Mark complete**. Module and course progress are saved to your account.
+
+Run `npx playwright test tests/student.spec.ts` to check joining, progress and academy isolation.
+
 ## Walk through the demo
 
 1. Open **Demo**, switch to **Instructor**, and open the **Web APIs 101** draft. Edit the course description, add a lesson to **HTTP fundamentals**, or expand a lesson to attach a local PDF or text file. Choose **Publish course**.
