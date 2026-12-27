@@ -1,6 +1,38 @@
 import { expect } from '@playwright/test';
 import { hashPassword } from '../src/server/auth/secrets';
+import { randomUUID } from 'node:crypto';
 import { db, email, password, signIn, slug, test } from './academy.fixture';
+
+test('Admin tRPC checks academy scope and current membership for dashboard and invitations', async ({ tenantId, page }) => {
+  const admin = await db.user.create({
+    data: {
+      email: 'admin-' + email, fullName: 'Test Admin', role: 'ADMIN', tenantId,
+      passwordHash: await hashPassword(password),
+      memberships: { create: { tenantId, role: 'ADMIN' } },
+    },
+  });
+  const counts = (id: string) => page.request.get('/api/trpc/dashboard.counts', {
+    params: { input: JSON.stringify({ json: { tenantId: id } }) },
+  });
+  const send = (id: string) => page.request.post('/api/trpc/invitations.send', {
+    data: { json: { tenantId: id, role: 'STUDENT', email } },
+  });
+
+  expect((await counts(tenantId)).status()).toBe(401);
+  await signIn(page, admin.email);
+  const response = await counts(tenantId);
+  expect(response.status()).toBe(200);
+  expect((await response.json()).result.data.json).toEqual({ STUDENT: { members: 0, invitations: 0 }, INSTRUCTOR: { members: 0, invitations: 0 } });
+  const staleTenantId = randomUUID();
+  expect((await counts(staleTenantId)).status()).toBe(403);
+  expect((await send(staleTenantId)).status()).toBe(403);
+
+  await db.academyMembership.updateMany({ where: { tenantId, userId: admin.id }, data: { role: 'STUDENT' } });
+  expect((await counts(tenantId)).status()).toBe(403);
+  expect((await send(tenantId)).status()).toBe(403);
+  expect((await db.tenant.findUniqueOrThrow({ where: { id: tenantId } })).name).toBe(slug);
+  expect(await db.inviteCode.count({ where: { tenantId } })).toBe(0);
+});
 
 test('Admin switches academies without a URL override', async ({ page, tenantId }) => {
   const second = await db.tenant.create({ data: { name: 'Second academy', slug: 'second-' + slug } });

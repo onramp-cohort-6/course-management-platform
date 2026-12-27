@@ -3,7 +3,7 @@
 import { AuthError } from 'next-auth';
 import { Prisma } from '@prisma/client';
 import { cookies } from 'next/headers';
-import { academyCookie, accountAcademies } from './accounts';
+import { academyCookie, accountAcademies, findLinkedMemberInvitation } from './accounts';
 import { redirect } from 'next/navigation';
 import { acceptAcademyInvitation, activateInvitedAdmin, createInvitedAccount, findExpiredAdminInvitation, getCurrentAccount, verifySignupEmail, requestAdminReplacement } from './accounts';
 import { signIn, signOut } from './config';
@@ -64,8 +64,9 @@ export async function signup(_state: AuthFormState, formData: FormData): Promise
     const email = credentialsSchema.shape.email.safeParse(formData.get('email'));
     const invite = inviteCodeSchema.safeParse(formData.get('inviteCode'));
     if (!email.success || !invite.success) return { error: 'Check your email and invitation code.' };
+    if (await findLinkedMemberInvitation(invite.data)) redirect(invitationAuthPath('/signup', invite.data));
     const result = await verifySignupEmail(invite.data, email.data, verificationCode(formData));
-    if (result.proof) return { step: 'password', proof: result.proof };
+    if ('proof' in result && result.proof) return { step: 'password', proof: result.proof };
     return verificationState(formData, result);
   }
 

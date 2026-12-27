@@ -6,7 +6,8 @@ function escapeHtml(value: string) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-export async function buildAdminInvitation({ code, academyName, passwordSetupRequired }: {
+export async function buildAdminInvitation({ code, academyName, passwordSetupRequired, role }: {
+  role: 'ADMIN' | 'INSTRUCTOR' | 'STUDENT';
   code: string;
   academyName: string;
   passwordSetupRequired: boolean;
@@ -15,10 +16,13 @@ export async function buildAdminInvitation({ code, academyName, passwordSetupReq
   if (!url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
   url.searchParams.set('invite', code);
 
+  const label = { ADMIN: 'an Admin', INSTRUCTOR: 'an Instructor', STUDENT: 'a Student' }[role];
   const values = {
-    action: passwordSetupRequired ? 'Set password' : 'Accept invitation',
-    intro: `You’ve been invited to join ${academyName} as an Admin.`,
-    nextStep: passwordSetupRequired
+    action: role !== 'ADMIN' && passwordSetupRequired ? 'Create account' : passwordSetupRequired ? 'Set password' : 'Accept invitation',
+    intro: `You’ve been invited to join ${academyName} as ${label}.`,
+    nextStep: role !== 'ADMIN' && passwordSetupRequired
+      ? 'Enter your name and set a password to create your account. If you already have an account, sign in to accept.'
+      : passwordSetupRequired
       ? 'Set a password to activate your account. If you already have a password, sign in to accept.'
       : 'Sign in with your existing account to accept.',
     expiration: 'This single-use link expires 24 hours after the invitation was created.',
@@ -29,7 +33,7 @@ export async function buildAdminInvitation({ code, academyName, passwordSetupReq
     (_, key: keyof typeof values) => escapeHtml(values[key]));
 
   return {
-    subject: 'Your invitation to become an academy Admin',
+    subject: `Your invitation to become ${label}`,
     html,
   };
 }

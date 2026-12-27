@@ -16,7 +16,7 @@ export function PendingRecovery() {
   );
 }
 
-export function AuthForm({ mode, initialInviteCode = '' }: { mode: 'login' | 'signup' | 'activate' | 'recover'; initialInviteCode?: string }) {
+export function AuthForm({ mode, initialInviteCode = '', invitedEmail }: { mode: 'login' | 'signup' | 'activate' | 'recover'; initialInviteCode?: string; invitedEmail?: string }) {
   const recovering = mode === 'recover';
   const registering = mode === 'signup' || mode === 'activate';
   const activating = mode === 'activate';
@@ -24,11 +24,11 @@ export function AuthForm({ mode, initialInviteCode = '' }: { mode: 'login' | 'si
   const [state, submit, pending] = useActionState(actions[mode], null);
   const [visible, setVisible] = useState(false);
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(invitedEmail ?? '');
   const [inviteCode, setInviteCode] = useState(initialInviteCode);
 
   const verifying = state?.step === 'verify';
-  const verified = state?.step === 'password';
+  const verified = state?.step === 'password' || Boolean(invitedEmail);
 
   const setup = activating || verified;
   const submitLabel = {
@@ -43,7 +43,7 @@ export function AuthForm({ mode, initialInviteCode = '' }: { mode: 'login' | 'si
 
   return (
     <form action={submit} className="form-stack" aria-busy={pending}>
-      {(!registering || activating) && initialInviteCode && <input type="hidden" name="inviteCode" value={initialInviteCode} />}
+      {(!registering || activating || invitedEmail) && initialInviteCode && <input type="hidden" name="inviteCode" value={initialInviteCode} />}
       {setup && (
         <label className="field-label">
           Full name
@@ -56,7 +56,7 @@ export function AuthForm({ mode, initialInviteCode = '' }: { mode: 'login' | 'si
         <input readOnly={verifying || verified} className="field" type="email" name="email" autoComplete="email" required maxLength={254}
           value={email} onChange={(event) => setEmail(event.target.value)} />
       </label>}
-      {registering && !activating && (
+      {registering && !activating && !invitedEmail && (
         <label className="field-label">
           Invite code
           <input readOnly={verifying || verified} className="field" name="inviteCode" autoComplete="off" autoCapitalize="off" spellCheck={false}
