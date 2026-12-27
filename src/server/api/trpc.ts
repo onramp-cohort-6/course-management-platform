@@ -85,3 +85,10 @@ export const adminProcedure = academyAdmin.input(adminScope)
     checkAcademy(ctx.tenantId, input.tenantId);
     return next();
   });
+
+export const adminFormProcedure = academyAdmin
+  .input(z.instanceof(FormData).transform(form => ({ tenantId: form.get('tenantId') })).pipe(adminScope))
+  .use(({ ctx, input, next }) => {
+    checkAcademy(ctx.tenantId, input.tenantId);
+    return next();
+  });

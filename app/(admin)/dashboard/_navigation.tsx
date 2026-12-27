@@ -8,6 +8,7 @@ const links = [
   { label: 'Admins', segment: 'admins' },
   { label: 'Instructors', segment: 'instructors' },
   { label: 'Students', segment: 'students' },
+  { label: 'Settings', segment: 'settings' },
 ];
 
 export function DashboardNavigation() {
