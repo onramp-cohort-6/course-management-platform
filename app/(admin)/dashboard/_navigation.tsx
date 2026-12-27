@@ -5,6 +5,7 @@ import { useSelectedLayoutSegment } from 'next/navigation';
 
 const links = [
   { label: 'Dashboard', segment: null },
+  { label: 'Courses', segment: 'courses' },
   { label: 'Admins', segment: 'admins' },
   { label: 'Instructors', segment: 'instructors' },
   { label: 'Students', segment: 'students' },

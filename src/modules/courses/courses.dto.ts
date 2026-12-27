@@ -1,0 +1,39 @@
+import { z } from 'zod';
+import { moduleSchema } from '../course-content/course-content.dto';
+import { courseMemberSchema, courseStatusSchema } from '../academy/course-types';
+
+export const draftSchema = z.object({
+  title: z.string().trim().min(1, 'Enter a course title.').max(200),
+  instructorId: z.string().min(1, 'Select an instructor.'),
+});
+
+export const assignmentSchema = z.object({
+  courseId: z.string().min(1),
+  currentId: z.string().nullable(),
+  nextId: z.string().min(1),
+}).refine(input => input.currentId !== input.nextId);
+
+export type DraftInput = z.infer<typeof draftSchema>;
+export type AssignmentInput = z.infer<typeof assignmentSchema>;
+
+export const courseIdSchema = z.object({ courseId: z.string().min(1) });
+export const academySchema = z.object({ tenantId: z.string().min(1) });
+export const publishCourseSchema = academySchema.extend(courseIdSchema.shape);
+
+const courseSchema = z.object({
+  title: z.string(), status: courseStatusSchema, instructorId: z.string().nullable(),
+});
+const rowSchema = courseSchema.extend({
+  id: z.string(), instructor: courseMemberSchema.omit({ id: true }).nullable(),
+});
+export const directorySchema = z.object({ courses: z.array(rowSchema), instructors: z.array(courseMemberSchema) });
+export const detailsSchema = z.object({
+  course: courseSchema.extend({ courseCode: z.string(), modules: z.array(moduleSchema) }),
+  published: z.boolean(), ready: z.boolean(), instructors: z.array(courseMemberSchema),
+}).nullable();
+export const assignedSchema = z.array(courseSchema.omit({ instructorId: true }).extend({
+  id: z.string(), courseCode: z.string(), ready: z.boolean(),
+}));
+
+export type Instructor = z.infer<typeof courseMemberSchema>;
+export type CourseRow = z.infer<typeof rowSchema>;

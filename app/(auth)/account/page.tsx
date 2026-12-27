@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { getServerCaller } from '~/trpc/server';
+import { TRPCReactProvider } from '~/trpc/react';
+import { PublishCourse } from '~/components/academy/publish-course';
 import { Button } from '~/components/ui/button';
 import { academiesPath } from '~/modules/super-admin/routes';
 import { accountRoleLabels, getCurrentAccount, accountAcademies } from '~/server/auth/accounts';
@@ -14,6 +17,10 @@ export default async function AccountPage({ searchParams }: PageProps<'/account'
   if (account.platformRole === 'SUPER_ADMIN') redirect(academiesPath);
   const { invitation } = await searchParams;
   const { memberships, active } = await accountAcademies(account.id);
+
+  const teaching = active?.role === 'INSTRUCTOR'
+    ? await getServerCaller().courses.assigned({ tenantId: active.tenant.id })
+    : [];
 
   return (
     <>
@@ -52,6 +59,24 @@ export default async function AccountPage({ searchParams }: PageProps<'/account'
         </nav>
       )}
       {memberships.length === 0 && <p className="muted mt-5">You haven’t joined an academy yet.</p>}
+      {active?.role === 'INSTRUCTOR' && (
+        <TRPCReactProvider key={account.id + active.tenant.id}>
+          <section className="mt-6">
+            <h2>Assigned courses</h2>
+            {!teaching.length && <p className="muted mt-2 text-sm">No courses assigned yet.</p>}
+            {teaching.map(course => (
+              <div key={course.id} className="mt-3 grid gap-2 border-t border-border pt-3 text-sm">
+                <strong>{course.title}</strong>
+                <span className="muted">{course.status === 'PUBLISHED' ? 'Published · Course code ' + course.courseCode :
+                  course.status === 'DRAFT' ? 'Draft' : 'Archived'}</span>
+                {course.status === 'DRAFT' && (
+                  <PublishCourse tenantId={active.tenant.id} courseId={course.id} ready={course.ready} />
+                )}
+              </div>
+            ))}
+          </section>
+        </TRPCReactProvider>
+      )}
       {active?.role === 'ADMIN' && (
         <Button asChild className="mt-6 w-full">
           <Link href="/dashboard">Admin dashboard</Link>
