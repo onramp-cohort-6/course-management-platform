@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react';
 import Link from 'next/link';
+import { Icon } from '~/components/academy/icon';
 import { Button } from '~/components/ui/button';
 import { activateAdmin, login, signup, recoverAdminInvitation } from '~/server/auth/actions';
 import { invitationAuthPath, maximumPasswordLength, minimumPasswordLength } from '~/server/auth/validation';
@@ -21,6 +22,7 @@ export function AuthForm({ mode, initialInviteCode = '' }: { mode: 'login' | 'si
   const activating = mode === 'activate';
   const actions = { login, signup, activate: activateAdmin, recover: recoverAdminInvitation };
   const [state, submit, pending] = useActionState(actions[mode], null);
+  const [visible, setVisible] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [inviteCode, setInviteCode] = useState(initialInviteCode);
@@ -69,14 +71,22 @@ export function AuthForm({ mode, initialInviteCode = '' }: { mode: 'login' | 'si
         </label>
       ) : (setup || mode === 'login') && (
         <div>
-          {verified && <input type="hidden" name="proof" value={state.proof} />}
-          <label className="field-label">
+          {state?.proof && <input type="hidden" name="proof" value={state.proof} />}
+          <label className="field-label" htmlFor="password">
             {verified ? 'Set your password' : 'Password'}
-            <input className="field" type="password" name="password" required maxLength={maximumPasswordLength}
+          </label>
+          <div className="relative">
+            <input id="password" className="field !pr-11 [&::-ms-reveal]:hidden" type={visible ? 'text' : 'password'}
+              name="password" required maxLength={maximumPasswordLength}
               minLength={registering ? minimumPasswordLength : undefined}
               autoComplete={registering ? 'new-password' : 'current-password'}
               aria-describedby={registering ? 'password-hint' : undefined} />
-          </label>
+            <button type="button" className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md text-muted-foreground hover:text-primary"
+              aria-label={visible ? 'Hide password' : 'Show password'} aria-controls="password"
+              onClick={() => setVisible(value => !value)}>
+              <Icon name={visible ? 'eyeOff' : 'eye'} />
+            </button>
+          </div>
           {registering && <p id="password-hint" className="muted mt-1">Use at least {minimumPasswordLength} characters.</p>}
         </div>
       )}

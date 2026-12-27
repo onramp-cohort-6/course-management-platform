@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from '~/components/ui/toaster';
 import { Button } from '~/components/ui/button';
 import type { InvitationDelivery as DeliveryStatus } from '~/modules/tenants/tenants.dto';
 import { useTRPC } from '~/trpc/react';
@@ -21,7 +22,12 @@ export function InvitationDelivery({ id, slug, delivery, canRetry = true }: {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const resend = useMutation(trpc.tenants.resendAdminInvitation.mutationOptions({
-    onSuccess() {
+    onError(error) {
+      toast.error(error.message);
+    },
+    onSuccess(result) {
+      if (result === 'accepted') toast.success('Invitation resent.');
+      else toast.error(statusMessages[result]);
       void queryClient.invalidateQueries({ queryKey: trpc.tenants.bySlug.queryKey({ slug }) });
     },
   }));
@@ -32,7 +38,6 @@ export function InvitationDelivery({ id, slug, delivery, canRetry = true }: {
       <p className="muted text-sm" role="status">
         {statusMessages[status]}
       </p>
-      {resend.isError && <p className="text-sm text-red-700" role="alert">{resend.error.message}</p>}
       {canRetry && status !== 'accepted' && (
         <Button type="button" variant="outline" size="sm" disabled={resend.isPending} onClick={() => resend.mutate({ slug, id })}>
           {resend.isPending ? 'Sending…' : 'Resend invitation'}

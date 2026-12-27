@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 const paths = {
   academy: <><path d="m2 9 10-5 10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v6"/></>,
+  alertCircle: <><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01" strokeWidth="2"/></>,
   arrow: <><path d="M5 12h14m-6-6 6 6-6 6"/></>,
   back: <path d="M19 12H5m6-6-6 6 6 6"/>,
   book: <><path d="M12 5c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Z"/><path d="M12 5v14"/></>,
@@ -14,6 +15,8 @@ const paths = {
   code: <path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/>,
   copy: <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></>,
   design: <><path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 1.2-3.1 1.8 1.8 0 0 1 1.2-3.1H18a3 3 0 0 0 3-3c0-5-4-8.8-9-8.8Z"/><path d="M7.5 11h.01M10 7.5h.01M14 7.5h.01m3 3.5h.01" strokeWidth="2.6"/></>,
+  eye: <><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/></>,
+  eyeOff: <><path d="M3 3l18 18M6 7q-2 2-4 5 6 10 15 6M10 5q7-1 12 7l-3 4M10 10a3 3 0 0 0 4 4"/></>,
   file: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8m-8 4h5"/></>,
   git: <><circle cx="6" cy="5" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="19" r="2"/><path d="M6 7v10m12-9a7 7 0 0 1-7 7H6"/></>,
   layers: <><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></>,

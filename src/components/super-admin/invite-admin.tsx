@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import type { FormEvent } from 'react';
+import { toast } from '~/components/ui/toaster';
 import { Button } from '~/components/ui/button';
 import { academyUrl } from '~/modules/super-admin/routes';
 import { useTRPC } from '~/trpc/react';
@@ -15,7 +16,9 @@ export function InviteAdmin({ slug }: { slug: string }) {
   const { data: academy, isPending, isError } = useQuery(trpc.tenants.bySlug.queryOptions({ slug }));
   const invite = useMutation(trpc.tenants.inviteAdmin.mutationOptions({
     gcTime: 0,
-    onSuccess() {
+    onSuccess({ delivery }) {
+      if (delivery === 'accepted') toast.success('Admin invitation sent.');
+      else toast.error('Invitation created, but email delivery could not be confirmed.');
       void queryClient.invalidateQueries({ queryKey: trpc.tenants.bySlug.queryKey({ slug }) });
       void queryClient.invalidateQueries({ queryKey: trpc.tenants.list.queryKey() });
     },

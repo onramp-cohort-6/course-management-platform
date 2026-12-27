@@ -56,7 +56,7 @@ async function message(recipient = email) {
 async function signIn(page: Page, address: string) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(address);
-  await page.getByLabel('Password').fill(password);
+  await page.locator('input[name=password]').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/(account|academies)$/);
 }
@@ -64,7 +64,7 @@ async function signIn(page: Page, address: string) {
 async function setPassword(page: Page, button: string) {
   await page.getByLabel('Full name').fill('Test recipient');
   if (button === 'Set password and accept') await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.locator('input[name=password]').fill(password);
   await page.getByRole('button', { name: button }).click();
 }
 
@@ -118,7 +118,7 @@ for (const decision of ['approved', 'declined'] as const) {
     const user = await db.user.create({ data: { email, fullName: email, tenantId, role: 'ADMIN' } });
     const invite = await invitation('ADMIN', user.id);
     await page.goto(invite.url);
-    await expect(page.getByLabel('Password')).toBeVisible();
+    await expect(page.locator('input[name=password]')).toBeVisible();
     await db.inviteCode.update({ where: { id: invite.id }, data: { expiresAt: new Date(0) } });
     await setPassword(page, 'Set password and accept');
     await expect(page.getByRole('heading', { name: 'Admin invitation expired' })).toBeVisible();
