@@ -58,7 +58,7 @@ async function signIn(page: Page, address: string) {
   await page.getByLabel('Email').fill(address);
   await page.locator('input[name=password]').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/(account|academies)$/);
+  await expect(page).toHaveURL(/\/(account|academies|dashboard)$/);
 }
 
 async function setPassword(page: Page, button: string) {

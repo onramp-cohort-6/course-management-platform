@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Button } from '~/components/ui/button';
 import { academiesPath } from '~/modules/super-admin/routes';
-import { accountRoleLabels, getCurrentAccount, listAccountMemberships } from '~/server/auth/accounts';
-import { logout } from '~/server/auth/actions';
+import { accountRoleLabels, getCurrentAccount, accountAcademies } from '~/server/auth/accounts';
+import { logout, switchAcademy } from '~/server/auth/actions';
 
 export const metadata: Metadata = { title: 'Your account | Course Workspace' };
 
@@ -12,10 +12,8 @@ export default async function AccountPage({ searchParams }: PageProps<'/account'
   const account = await getCurrentAccount();
   if (!account) redirect('/login');
   if (account.platformRole === 'SUPER_ADMIN') redirect(academiesPath);
-  const { academy, invitation } = await searchParams;
-  const memberships = await listAccountMemberships(account.id);
-  const active = memberships.find(({ tenant }) => tenant.slug === academy) ??
-    (memberships.length === 1 ? memberships[0] : undefined);
+  const { invitation } = await searchParams;
+  const { memberships, active } = await accountAcademies(account.id);
 
   return (
     <>
@@ -40,18 +38,25 @@ export default async function AccountPage({ searchParams }: PageProps<'/account'
           <h2 className="font-semibold">{active ? 'Switch academy' : 'Choose an academy'}</h2>
           <ul className="mt-2 space-y-2">
             {memberships.map(({ tenant, role }) => (
-              <li key={tenant.slug}>
-                <Link href={`/account?${new URLSearchParams({ academy: tenant.slug })}`}
-                  aria-current={active?.tenant.slug === tenant.slug ? 'page' : undefined}
-                  className="flex justify-between gap-3 rounded-md border border-border px-3 py-2 hover:bg-muted aria-[current=page]:bg-muted">
+              <li key={tenant.id}>
+                <form action={switchAcademy.bind(null, tenant.id)}>
+                  <button type="submit"
+                  aria-current={active?.tenant.id === tenant.id ? 'page' : undefined}
+                  className="flex w-full justify-between gap-3 rounded-md border border-border px-3 py-2 hover:bg-muted aria-[current=page]:bg-muted">
                   <span>{tenant.name}</span><span className="muted">{accountRoleLabels[role]}</span>
-                </Link>
+                  </button>
+                </form>
               </li>
             ))}
           </ul>
         </nav>
       )}
       {memberships.length === 0 && <p className="muted mt-5">You haven’t joined an academy yet.</p>}
+      {active?.role === 'ADMIN' && (
+        <Button asChild className="mt-6 w-full">
+          <Link href="/dashboard">Admin dashboard</Link>
+        </Button>
+      )}
       <div className="mt-6 flex flex-wrap gap-3">
         {active?.role === 'STUDENT' && <Button asChild><Link href={`/learn/${active.tenant.slug}`}>Open my courses</Link></Button>}
         <Button asChild variant={active?.role === 'STUDENT' ? 'outline' : 'default'}><Link href="/">Open course demo</Link></Button>

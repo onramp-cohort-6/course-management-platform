@@ -2,6 +2,8 @@
 
 import { AuthError } from 'next-auth';
 import { Prisma } from '@prisma/client';
+import { cookies } from 'next/headers';
+import { academyCookie, accountAcademies } from './accounts';
 import { redirect } from 'next/navigation';
 import { acceptAcademyInvitation, activateInvitedAdmin, createInvitedAccount, findExpiredAdminInvitation, getCurrentAccount, verifySignupEmail, requestAdminReplacement } from './accounts';
 import { signIn, signOut } from './config';
@@ -17,7 +19,7 @@ export async function login(_state: AuthFormState, formData: FormData): Promise<
   const invalidCredentials = 'Email or password is incorrect.';
   if (!result.success) return { error: invalidCredentials };
   const invite = inviteCodeSchema.safeParse(formData.get('inviteCode'));
-  const redirectTo = invite.success ? invitationAuthPath('/signup', invite.data) : '/account';
+  const redirectTo = invite.success ? invitationAuthPath('/signup', invite.data) : '/dashboard';
 
   try {
     await signIn('credentials', { ...result.data, redirectTo });
@@ -103,8 +105,8 @@ export async function acceptInvitation(_state: AuthFormState, formData: FormData
   if (membership === 'already-member') return { error: 'You already belong to this academy. Ask the academy to change your role separately.' };
   if (!membership) return { error: 'This invite code is invalid for this email, expired, or already used.' };
 
+  await selectAcademy(membership.tenantId);
   redirect(`/account?${new URLSearchParams({
-    academy: membership.slug,
     invitation: membership.alreadyMember ? 'already-member' : 'accepted',
   })}`);
 }
@@ -128,6 +130,25 @@ export async function switchInvitationAccount(formData: FormData) {
   await signOut({ redirectTo: invitationAuthPath('/login', code.success ? code.data : undefined) });
 }
 
+async function selectAcademy(tenantId: string) {
+  (await cookies()).set(academyCookie, tenantId, {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/',
+  });
+}
+
+export async function switchAcademy(tenantId: string) {
+  const account = await getCurrentAccount();
+  if (!account) redirect('/login');
+  const { memberships } = await accountAcademies(account.id);
+  const membership = memberships.find(({ tenant }) => tenant.id === tenantId);
+  if (membership) {
+    await selectAcademy(tenantId);
+    if (membership.role === 'ADMIN') redirect('/dashboard');
+  }
+  redirect('/account');
+}
+
 export async function logout() {
+  (await cookies()).delete(academyCookie);
   await signOut({ redirectTo: '/login' });
 }

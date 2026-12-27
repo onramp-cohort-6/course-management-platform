@@ -96,6 +96,10 @@ test('Student joins a course by code and tracks progress', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Test Course' })).toBeVisible();
   expect(await db.enrollment.count({ where: { student: { email } } })).toBe(1);
 
+  await page.getByRole('button', { name: 'Account' }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.getByRole('link', { name: 'Open my courses' }).click();
+
   // Another academy's course and workspace stay unavailable.
   await page.goto(`/learn/${slug}/${otherCourseId}`);
   await expect(page.getByText('This course is unavailable')).toBeVisible();

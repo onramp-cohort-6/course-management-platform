@@ -11,7 +11,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   const query = await searchParams;
   const invite = inviteCodeSchema.safeParse(query.invite);
   const code = invite.success ? invite.data : undefined;
-  if (await getCurrentAccount()) redirect(code ? invitationAuthPath('/signup', code) : '/account');
+  if (await getCurrentAccount()) redirect(code ? invitationAuthPath('/signup', code) : '/dashboard');
 
   return (
     <>

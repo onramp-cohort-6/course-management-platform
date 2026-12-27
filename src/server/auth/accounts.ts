@@ -1,3 +1,5 @@
+import { cache } from 'react';
+import { cookies } from 'next/headers';
 import { sendEmail } from '../email/send-email';
 import { Prisma, type UserRole } from '@prisma/client';
 import { prismaDb } from 'prisma/prismaDb';
@@ -176,7 +178,7 @@ export async function acceptAcademyInvitation(code: string, account: { id: strin
         skipDuplicates: true,
       });
       if (!result.count && invite.role === 'ADMIN') throw new ExistingMemberError();
-      return { slug: invite.tenant.slug, alreadyMember: result.count === 0 };
+      return { tenantId: invite.tenantId, alreadyMember: result.count === 0 };
     });
   } catch (error) {
     if (error instanceof ExistingMemberError) return 'already-member' as const;
@@ -230,13 +232,19 @@ export async function activateInvitedAdmin({ inviteCode, email, fullName, passwo
   }
 }
 
-export function listAccountMemberships(userId: string) {
-  return prismaDb.academyMembership.findMany({
+export const academyCookie = 'active-academy';
+
+export const accountAcademies = cache(async (userId: string) => {
+  const selected = (await cookies()).get(academyCookie)?.value;
+  const memberships = await prismaDb.academyMembership.findMany({
     where: { userId },
     orderBy: [{ tenant: { name: 'asc' } }, { tenant: { slug: 'asc' } }],
-    select: { role: true, tenant: { select: { name: true, slug: true } } },
+    select: { role: true, tenant: { select: { name: true, id: true, slug: true, logoUrl: true, primaryColor: true } } },
   });
-}
+  const active = memberships.find(({ tenant }) => tenant.id === selected) ??
+    (memberships.length === 1 ? memberships[0] : undefined);
+  return { memberships, active };
+});
 
 export function findAcademyMembership(userId: string, slug: string) {
   return prismaDb.academyMembership.findFirst({
@@ -245,7 +253,7 @@ export function findAcademyMembership(userId: string, slug: string) {
   });
 }
 
-export async function getCurrentAccount() {
+export const getCurrentAccount = cache(async () => {
   const session = await auth();
   const id = session?.user?.id;
   if (!id) return null;
@@ -258,4 +266,4 @@ export async function getCurrentAccount() {
 
   const { role, ...identity } = account;
   return { ...identity, platformRole: role === 'SUPER_ADMIN' ? role : null };
-}
+});
