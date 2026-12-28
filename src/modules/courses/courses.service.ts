@@ -56,7 +56,7 @@ export async function getCourseDetails(tenantId: string, courseId: string) {
   const course = await prismaDb.course.findFirst({
     where: { id: courseId, tenantId },
     select: {
-      title: true, status: true, instructorId: true, courseCode: true,
+      title: true, category: true, description: true, status: true, instructorId: true, courseCode: true,
       modules: {
         orderBy: { position: 'asc' },
         select: {
@@ -88,6 +88,21 @@ export async function getCourseDetails(tenantId: string, courseId: string) {
   return { course, published, ready, instructors, available, enrollments };
 }
 
+function courseFields({ title, category, description }: DraftInput | EditCourseInput) {
+  return { title, category: category || null, description: description || null };
+}
+
+export async function updateCourse(tenantId: string, userId: string, input: EditCourseInput) {
+  const result = await prismaDb.course.updateMany({
+    where: {
+      id: input.courseId, tenantId, status: { not: 'ARCHIVED' },
+      tenant: { memberships: { some: { userId, role: 'ADMIN' } } },
+    },
+    data: courseFields(input),
+  });
+  return result.count === 1;
+}
+
 export async function createDraft(tenantId: string, input: DraftInput) {
   const instructor = await prismaDb.academyMembership.findFirst({
     where: { tenantId, userId: input.instructorId, role: 'INSTRUCTOR' },
@@ -96,7 +111,7 @@ export async function createDraft(tenantId: string, input: DraftInput) {
   if (!instructor) return false;
   await prismaDb.course.create({
     data: {
-      tenantId, title: input.title, instructorId: input.instructorId, status: 'DRAFT',
+      tenantId, ...courseFields(input), instructorId: input.instructorId, status: 'DRAFT',
       courseCode: randomBytes(6).toString('hex').toUpperCase(),
     },
   });

@@ -1,3 +1,4 @@
+import { CourseForm } from '../course-form';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getServerCaller } from '~/trpc/server';
@@ -22,10 +23,15 @@ export default async function RosterPage({ params }: { params: Promise<{ courseI
           <h1>{course.title}</h1>
           <p>{published ? 'Published · Course code ' + course.courseCode : course.status === 'DRAFT' ? 'Draft' : 'Archived'}</p>
         </div>
+        {course.status !== 'ARCHIVED' && <CourseForm tenantId={tenant.id} courseId={courseId} course={course} />}
         {course.status === 'DRAFT' && (
           <PublishCourse tenantId={tenant.id} courseId={courseId} ready={ready} />
         )}
       </div>
+      {(course.category || course.description) && <section className="panel mb-5">
+        {course.category && <span className="text-sm font-semibold text-primary">{course.category}</span>}
+        {course.description && <p className="whitespace-pre-wrap break-words">{course.description}</p>}
+      </section>}
       <Assignment key={courseId + course.instructorId} tenantId={tenant.id} courseId={courseId}
         currentId={course.instructorId} instructors={instructors} />
       <CourseContent key={'content-' + courseId} tenantId={tenant.id} courseId={courseId} modules={course.modules} editable={course.status !== 'ARCHIVED'} />

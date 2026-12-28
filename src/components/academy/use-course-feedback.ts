@@ -12,7 +12,8 @@ export function useCourseFeedback(fallback: string) {
     onError(error: TRPCClientErrorLike<AppRouter>) {
       const fields = error.data?.zodError?.fieldErrors;
       const message = fields && Object.values(fields).flat().find(Boolean);
-      toast.error(message ?? (error.data?.code === 'CONFLICT' ? error.message : fallback));
+      const showMessage = error.data?.code === 'CONFLICT' || error.data?.code === 'BAD_REQUEST';
+      toast.error(message ?? (showMessage ? error.message : fallback));
     },
   };
 }

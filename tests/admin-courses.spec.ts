@@ -19,11 +19,13 @@ test('Admin creates drafts and only the assigned instructor or an Admin can publ
     await page.getByRole('button', { name: 'Create course' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Course title').fill(title);
+    await dialog.getByLabel('Category').fill('Arts');
+    await dialog.getByLabel('Description').fill('First draft');
     await dialog.getByRole('combobox').selectOption(instructor.id);
     await dialog.getByRole('button', { name: 'Create draft' }).click();
     await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
     const course = await db.course.findFirstOrThrow({ where: { tenantId, title } });
-    expect(course).toMatchObject({ status: 'DRAFT', instructorId: instructor.id });
+    expect(course).toMatchObject({ status: 'DRAFT', instructorId: instructor.id, category: 'Arts', description: 'First draft' });
     await page.getByRole('link', { name: title, exact: true }).click();
     await expect(page.getByRole('button', { name: 'Publish course' })).toBeDisabled();
     await page.getByRole('button', { name: 'Add module' }).click();

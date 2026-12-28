@@ -3,10 +3,10 @@ import { TRPCError } from '@trpc/server';
 import { adminProcedure, protectedProcedure } from '~/server/api/trpc';
 import {
   academySchema, assignedSchema, assignmentSchema, courseIdSchema,
-  detailsSchema, directorySchema, draftSchema, publishCourseSchema,
+  detailsSchema, directorySchema, draftSchema, editCourseSchema, publishCourseSchema,
 } from './courses.dto';
 import {
-  createDraft, getCourseDetails, getCourseDirectory, listAssignedCourses, publishDraft, updateAssignment,
+  createDraft, getCourseDetails, getCourseDirectory, listAssignedCourses, publishDraft, updateAssignment, updateCourse,
 } from './courses.service';
 
 export const listProcedure = adminProcedure.output(directorySchema)
@@ -20,6 +20,13 @@ export const createProcedure = adminProcedure.input(draftSchema).output(courseMu
     if (!await createDraft(ctx.tenantId, input)) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'Select an instructor from this academy.' });
     }
+    return { success: true };
+  });
+
+export const updateProcedure = adminProcedure.input(editCourseSchema).output(courseMutationSchema)
+  .mutation(async ({ ctx, input }) => {
+    const result = await updateCourse(ctx.tenantId, ctx.account.id, input);
+    if (!result) throw new TRPCError({ code: 'CONFLICT', message: 'This course is unavailable or archived.' });
     return { success: true };
   });
 

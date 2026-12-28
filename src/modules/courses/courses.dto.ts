@@ -2,8 +2,15 @@ import { z } from 'zod';
 import { moduleSchema } from '../course-content/course-content.dto';
 import { courseMemberSchema, courseStatusSchema } from '../academy/course-types';
 
-export const draftSchema = z.object({
+const fieldsSchema = z.object({
   title: z.string().trim().min(1, 'Enter a course title.').max(200),
+  category: z.string().trim().max(80).optional(),
+  description: z.string().trim().max(4000).optional(),
+});
+
+export const editCourseSchema = fieldsSchema.extend({ courseId: z.string().min(1) });
+export type EditCourseInput = z.infer<typeof editCourseSchema>;
+export const draftSchema = fieldsSchema.extend({
   instructorId: z.string().min(1, 'Select an instructor.'),
 });
 
@@ -29,7 +36,7 @@ const rowSchema = courseSchema.extend({
 });
 export const directorySchema = z.object({ courses: z.array(rowSchema), instructors: z.array(courseMemberSchema) });
 export const detailsSchema = z.object({
-  course: courseSchema.extend({ courseCode: z.string(), modules: z.array(moduleSchema) }),
+  course: courseSchema.extend({ category: z.string().nullable(), description: z.string().nullable(), courseCode: z.string(), modules: z.array(moduleSchema) }),
   published: z.boolean(), ready: z.boolean(), instructors: z.array(courseMemberSchema),
   available: z.array(courseMemberSchema), enrollments: z.array(courseMemberSchema.extend({ cancelled: z.boolean() })),
 }).nullable();

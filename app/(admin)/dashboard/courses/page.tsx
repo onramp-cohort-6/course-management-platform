@@ -1,6 +1,6 @@
 import { getServerCaller } from '~/trpc/server';
 import { requireAdmin } from '~/server/auth/require-admin';
-import { CreateCourse } from './create-course';
+import { CourseForm } from './course-form';
 import { CourseDirectory } from './course-directory';
 
 export default async function CoursesPage() {
@@ -10,7 +10,7 @@ export default async function CoursesPage() {
     <>
       <div className="page-heading flex-wrap">
         <h1>Courses</h1>
-        <CreateCourse key={tenant.id} tenantId={tenant.id} instructors={instructors} />
+        <CourseForm key={tenant.id} tenantId={tenant.id} instructors={instructors} />
       </div>
       <CourseDirectory key={tenant.id} courses={courses} />
     </>
