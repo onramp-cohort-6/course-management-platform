@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { LessonPdfs } from './lesson-pdfs';
 import { Modal } from '~/components/academy/academy-ui';
 import { ContentFields } from '~/components/academy/content-fields';
 import { Icon } from '~/components/academy/icon';
@@ -78,6 +79,8 @@ export function CourseContent({ tenantId, courseId, modules, editable }: {
               </summary>
               <div className="editable-lesson-body">
                 <p>{lesson.content}</p>
+                <LessonPdfs tenantId={tenantId} courseId={courseId} lessonId={lesson.id}
+                  materials={lesson.materials} editable={editable && lesson.status !== 'ARCHIVED'} />
                 {editable && lesson.status === 'DRAFT' && (
                   <Button className="justify-self-start" disabled={pending}
                     onClick={() => publish.mutate({ tenantId, courseId, lessonId: lesson.id })}>

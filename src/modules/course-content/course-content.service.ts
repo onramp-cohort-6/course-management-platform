@@ -1,3 +1,4 @@
+import { uploadPdf, deletePdf } from '~/server/storage/lesson-pdfs';
 import 'server-only';
 import { prismaDb } from 'prisma/prismaDb';
 import type { ContentInput } from './course-content.dto';
@@ -39,5 +40,59 @@ export function publishDraftLesson(tenantId: string, courseId: string, lessonId:
       module: { course: { id: courseId, tenantId, status: { not: 'ARCHIVED' } } },
     },
     data: { status: 'PUBLISHED' },
+  });
+}
+
+function editableLesson(tenantId: string, courseId: string, lessonId: string) {
+  return {
+    id: lessonId, status: { not: 'ARCHIVED' },
+    module: { course: { id: courseId, tenantId, status: { not: 'ARCHIVED' } } },
+  } as const;
+}
+
+export async function attachPdf(tenantId: string, courseId: string, lessonId: string, file: File) {
+  const where = editableLesson(tenantId, courseId, lessonId);
+  if (!await prismaDb.lesson.findFirst({ where, select: { id: true } })) return false;
+  const storageKey = await uploadPdf(file);
+  try {
+    await prismaDb.lesson.update({
+      where,
+      data: { materials: { create: {
+        kind: 'PDF', title: file.name.replace(/[\/\\\r\n]/g, '_'), storageKey, mimeType: 'application/pdf',
+      } } },
+    });
+    return true;
+  } catch (error) {
+    await deletePdf(storageKey);
+    throw error;
+  }
+}
+
+export async function removePdf(tenantId: string, courseId: string, lessonId: string, materialId: string) {
+  const where = {
+    id: materialId, lesson: editableLesson(tenantId, courseId, lessonId),
+    kind: 'PDF', storageKey: { startsWith: 'lesson-pdfs/' },
+  } as const;
+  const material = await prismaDb.material.findFirst({ where, select: { storageKey: true } });
+  if (!material?.storageKey) return false;
+  const result = await prismaDb.material.deleteMany({ where: { ...where, storageKey: material.storageKey } });
+  if (result.count) await deletePdf(material.storageKey);
+  return result.count > 0;
+}
+
+export function findDownload(materialId: string, userId: string) {
+  return prismaDb.material.findFirst({
+    where: {
+      id: materialId, kind: 'PDF', storageKey: { startsWith: 'lesson-pdfs/' },
+      lesson: { OR: [
+        { module: { course: { tenant: { memberships: { some: { userId, role: 'ADMIN' } } } } } },
+        { module: { course: { instructorId: userId, tenant: { memberships: { some: { userId, role: 'INSTRUCTOR' } } } } } },
+        { status: 'PUBLISHED', module: { course: {
+          status: 'PUBLISHED', tenant: { memberships: { some: { userId, role: 'STUDENT' } } },
+          enrollments: { some: { studentId: userId, status: 'ACTIVE' } },
+        } } },
+      ] },
+    },
+    select: { title: true, storageKey: true },
   });
 }

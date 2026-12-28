@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { moduleSchema } from '../course-content/course-content.dto';
 import { courseMemberSchema, courseStatusSchema } from '../academy/course-types';
 
+export const courseForm = z.instanceof(FormData).transform(form => Object.fromEntries(form));
+
 const fieldsSchema = z.object({
   title: z.string().trim().min(1, 'Enter a course title.').max(200),
   category: z.string().trim().max(80).optional(),

@@ -1,32 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { objectStorage as logoStorage, ObjectStorageError as AcademyLogoStorageError } from './object-storage';
 import sharp from 'sharp';
 import { logoFileError } from '~/modules/tenants/academy-logo';
 
 export class InvalidAcademyLogoError extends Error {}
-export class AcademyLogoStorageError extends Error {}
-
-let client: S3Client | undefined;
-
-function logoStorage() {
-  const bucket = process.env.STORAGE_BUCKET?.trim();
-  const region = process.env.STORAGE_REGION?.trim();
-  const accessKeyId = process.env.STORAGE_ACCESS_KEY_ID?.trim();
-  const secretAccessKey = process.env.STORAGE_SECRET_ACCESS_KEY?.trim();
-  if (!bucket || !region || Boolean(accessKeyId) !== Boolean(secretAccessKey)) {
-    throw new AcademyLogoStorageError('Academy logo storage is not configured.');
-  }
-
-  client ??= new S3Client({
-    region,
-    endpoint: process.env.STORAGE_ENDPOINT?.trim() || undefined,
-    forcePathStyle: process.env.STORAGE_FORCE_PATH_STYLE === 'true',
-    credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
-    requestChecksumCalculation: 'WHEN_REQUIRED',
-    responseChecksumValidation: 'WHEN_REQUIRED',
-  });
-  return { client, bucket };
-}
+export { AcademyLogoStorageError };
 
 export function isAcademyLogoFile(file: string) {
   return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.webp$/.test(file);
