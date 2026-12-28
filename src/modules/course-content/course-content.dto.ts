@@ -33,3 +33,19 @@ export const pdfFormSchema = z.instanceof(FormData).transform(form => ({
     .refine(file => file.size > 0 && file.size <= 5 * 1024 * 1024, 'Choose a PDF up to 5 MB.')
     .refine(file => /\.pdf$/i.test(file.name) && (!file.type || file.type === 'application/pdf'), 'Choose a PDF file.'),
 }));
+
+const id = z.string().min(1);
+export const editContentSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('module'), courseId: id, moduleId: id, title: titleSchema }),
+  lessonSchema.extend({ kind: z.literal('lesson'), courseId: id, moduleId: id, lessonId: id, title: titleSchema }),
+]);
+
+// A null parent is the top-level module list.
+export const moveContentSchema = z.object({
+  courseId: id, itemId: id, from: id.nullable(), to: id.nullable(),
+  index: z.number().int().nonnegative(),
+  sourceOrder: z.array(id), destinationOrder: z.array(id).optional(),
+}).refine(({ from, to }) => (from === null) === (to === null));
+
+export type EditContentInput = z.infer<typeof editContentSchema>;
+export type MoveContentInput = z.infer<typeof moveContentSchema>;

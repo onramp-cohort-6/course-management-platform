@@ -1,9 +1,10 @@
+import { Prisma } from '@prisma/client';
 import { InvalidPdf } from '~/server/storage/lesson-pdfs';
 import { courseMutationSchema } from '../academy/course-types';
 import { TRPCError } from '@trpc/server';
 import { adminProcedure, adminFormProcedure } from '~/server/api/trpc';
-import { pdfFormSchema, attachmentSchema, contentInputSchema, publishLessonSchema } from './course-content.dto';
-import { attachPdf, removePdf, createContent, publishDraftLesson } from './course-content.service';
+import { editContentSchema, moveContentSchema, pdfFormSchema, attachmentSchema, contentInputSchema, publishLessonSchema } from './course-content.dto';
+import { editContent, moveContent, attachPdf, removePdf, createContent, publishDraftLesson } from './course-content.service';
 
 export const addProcedure = adminProcedure.input(contentInputSchema).output(courseMutationSchema)
   .mutation(async ({ ctx, input }) => {
@@ -38,4 +39,21 @@ export const removePdfProcedure = adminProcedure.input(attachmentSchema).output(
     const success = await removePdf(ctx.tenantId, input.courseId, input.lessonId, input.materialId);
     if (!success) throw new TRPCError({ code: 'NOT_FOUND', message: 'Attachment unavailable.' });
     return { success };
+  });
+
+export const editProcedure = adminProcedure.input(editContentSchema).output(courseMutationSchema)
+  .mutation(async ({ ctx, input }) => {
+    const { count } = await editContent(ctx.tenantId, input);
+    if (!count) throw new TRPCError({ code: 'CONFLICT', message: 'This content is no longer available to edit.' });
+    return { success: true };
+  });
+
+export const moveProcedure = adminProcedure.input(moveContentSchema).output(courseMutationSchema)
+  .mutation(async ({ ctx, input }) => {
+    try {
+      if (await moveContent(ctx.tenantId, input)) return { success: true };
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034')) throw error;
+    }
+    throw new TRPCError({ code: 'CONFLICT', message: 'The outline changed. Check the refreshed order and try again.' });
   });

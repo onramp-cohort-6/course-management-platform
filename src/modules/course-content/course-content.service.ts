@@ -1,7 +1,7 @@
 import { uploadPdf, deletePdf } from '~/server/storage/lesson-pdfs';
 import 'server-only';
 import { prismaDb } from 'prisma/prismaDb';
-import type { ContentInput } from './course-content.dto';
+import type { ContentInput, EditContentInput, MoveContentInput } from './course-content.dto';
 
 export function createContent(tenantId: string, input: ContentInput) {
   const { courseId, moduleId, title } = input;
@@ -95,4 +95,70 @@ export function findDownload(materialId: string, userId: string) {
     },
     select: { title: true, storageKey: true },
   });
+}
+
+export function editContent(tenantId: string, input: EditContentInput) {
+  const { courseId, moduleId, title } = input;
+  if (input.kind === 'module') {
+    return prismaDb.module.updateMany({
+      where: { id: moduleId, courseId, course: { tenantId, status: { not: 'ARCHIVED' } } },
+      data: { title },
+    });
+  }
+  return prismaDb.lesson.updateMany({
+    where: { ...editableLesson(tenantId, courseId, input.lessonId), moduleId },
+    data: { title, minutes: input.minutes, content: input.content },
+  });
+}
+
+export function moveContent(tenantId: string, input: MoveContentInput) {
+  const { courseId, itemId, from, to, index } = input;
+  return prismaDb.$transaction(async tx => {
+    const course = await tx.course.findFirst({
+      where: { id: courseId, tenantId, status: { not: 'ARCHIVED' } },
+      select: { id: true },
+    });
+    if (!course) return false;
+
+    async function siblings(parent: string | null, expected?: string[]) {
+      const rows = parent === null
+        ? await tx.module.findMany({ where: { courseId }, orderBy: { position: 'asc' }, select: { id: true, position: true } })
+        : (await tx.module.findFirst({
+            where: { id: parent, courseId },
+            select: { lessons: { orderBy: { position: 'asc' }, select: { id: true, position: true, status: true } } },
+          }))?.lessons;
+      if (!rows || rows.length !== expected?.length || rows.some((row, i) => row.id !== expected[i])) return null;
+      return rows;
+    }
+
+    const source = await siblings(from, input.sourceOrder);
+    const destination = from === to ? source : await siblings(to, input.destinationOrder);
+    const item = source?.find(row => row.id === itemId);
+    if (!source || !destination || !item || ('status' in item && item.status === 'ARCHIVED')) return false;
+
+    const order = source.map(row => row.id).filter(id => id !== itemId);
+    const target = from === to ? order : destination.map(row => row.id);
+    if (index > target.length) return false;
+    target.splice(index, 0, itemId);
+
+    // Move existing positions out of the final range before writing the new order.
+    // Both parent/position pairs are unique, even during a swap.
+    const offset = Math.max(source.length, destination.length, ...source.map(r => r.position),
+      ...destination.map(r => r.position)) + 2;
+    if (from === null) {
+      await tx.module.updateMany({ where: { courseId }, data: { position: { increment: offset } } });
+      for (const [position, id] of order.entries()) {
+        await tx.module.update({ where: { id }, data: { position } });
+      }
+    } else if (to !== null) {
+      await tx.lesson.updateMany({ where: { moduleId: { in: [from, to] } }, data: { position: { increment: offset } } });
+      const lists = new Map([[from, order], [to, target]]);
+      for (const [moduleId, ids] of lists) {
+        for (const [position, id] of ids.entries()) {
+          await tx.lesson.update({ where: { id }, data: { moduleId, position } });
+        }
+      }
+    }
+    return true;
+  }, { isolationLevel: 'Serializable' });
 }
