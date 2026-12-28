@@ -26,8 +26,8 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     '--primary-foreground': foreground(color),
   } as CSSProperties : undefined;
   return (
-    <div style={branding} className="min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)]">
-      <aside className="border-b border-border bg-white p-4 md:border-b-0 md:border-r md:py-7">
+    <div style={branding} className="admin-shell min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)]">
+      <aside className="relative z-20 flex flex-col md:sticky md:top-0 md:h-dvh border-b border-border bg-white p-4 md:border-b-0 md:border-r md:py-7">
         <Link href="/dashboard" className="flex items-center gap-3 font-bold">
           {tenant.logoUrl ? (
             <Image src={tenant.logoUrl} alt="" width={40} height={40} unoptimized
@@ -36,11 +36,13 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           <span className="break-all">{tenant.name}</span>
         </Link>
         <DashboardNavigation />
+        <div className="mt-3 border-t border-border pt-3 md:mt-auto">
+          <ProfileMenu name={account.fullName} email={account.email} />
+        </div>
       </aside>
       <div className="min-w-0">
         <header className="workspace-topbar">
           <span className="text-sm font-semibold">Academy Admin</span>
-          <ProfileMenu name={account.fullName} email={account.email} />
         </header>
         <main className="workspace-content"><TRPCReactProvider key={account.id + tenant.id}>{children}</TRPCReactProvider></main>
       </div>

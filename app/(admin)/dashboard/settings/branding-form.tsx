@@ -70,7 +70,7 @@ export function BrandingForm({ tenant }: { tenant: AcademyBranding }) {
             </div>
             <div className="min-w-0">
               <input ref={input} id="academy-logo" name="logo" type="file" accept={logoMimeTypes.join(',')}
-                className="field file:mr-3 file:rounded file:border-0 file:bg-muted file:px-3 file:py-1"
+                className="field"
                 onChange={event => {
                   const file = event.target.files?.[0];
                   const issue = file ? logoFileError(file) : '';

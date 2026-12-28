@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 
 const paths = {
+  grid: <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>,
+  shield: <path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6"/>,
+  teacher: <><circle cx="7" cy="9" r="3"/><path d="M2 20v-2a5 5 0 0 1 10 0v2M12 4h10v12h-7M14 8h4m-4 4h2"/></>,
   academy: <><path d="m2 9 10-5 10 5-10 5L2 9Z"/><path d="M6 11v5c3 3 9 3 12 0v-5m4-2v6"/></>,
   alertCircle: <><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01" strokeWidth="2"/></>,
   arrow: <><path d="M5 12h14m-6-6 6 6-6 6"/></>,

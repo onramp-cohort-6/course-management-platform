@@ -30,13 +30,17 @@ export function LessonPdfs({ tenantId, courseId, lessonId, materials, editable }
   if (!editable && !materials.length) return null;
 
   return (
-    <div className="grid min-w-0 gap-2 border-t border-border pt-3 text-sm">
-      <strong>Lesson attachments</strong>
+    <div className="grid min-w-0 items-center gap-3 rounded-xl border border-border bg-muted/40 p-3 sm:grid-cols-[1fr_auto] text-sm">
+      <div className="grid gap-1">
+        <strong className="flex items-center gap-2"><Icon name="file" size={17} />Lesson attachments</strong>
+        {editable && <span className="muted text-xs">PDF only · Up to 5 MB each</span>}
+      </div>
       {materials.map(file => (
-        <div key={file.id} className="flex items-center justify-between gap-3">
-          <a className="break-all font-medium text-primary hover:underline"
+        <div key={file.id} className="col-span-full flex items-center gap-3 rounded-lg border border-border bg-white px-3 py-2">
+          <span className="rounded bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">PDF</span>
+          <a className="flex-1 break-all font-medium text-primary hover:underline"
             href={'/api/lesson-pdfs/' + file.id} download>{file.title}</a>
-          {editable && <button type="button" disabled={busy} className="text-red-700"
+          {editable && <button type="button" disabled={busy} className="rounded px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
             aria-label={'Remove ' + file.title} onClick={() => {
               if (window.confirm('Remove ' + file.title + ' from this lesson?')) {
                 remove.mutate({ tenantId, courseId, lessonId, materialId: file.id });
@@ -44,7 +48,7 @@ export function LessonPdfs({ tenantId, courseId, lessonId, materials, editable }
             }}>Remove</button>}
         </div>
       ))}
-      {editable && <div className="flex flex-wrap items-center gap-3">
+      {editable && <div className="sm:col-start-2 sm:row-start-1">
         <input type="file" hidden ref={picker} accept=".pdf,application/pdf" aria-label="Lesson PDF"
           onChange={event => {
             const file = event.target.files?.[0];
@@ -61,10 +65,9 @@ export function LessonPdfs({ tenantId, courseId, lessonId, materials, editable }
             data.set('file', file);
             upload.mutate(data);
           }} />
-        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => picker.current?.click()}>
+        <Button type="button" variant="outline" size="sm" className="w-full text-primary" disabled={busy} onClick={() => picker.current?.click()}>
           <Icon name="upload" size={16} />{upload.isPending ? 'Uploading…' : 'Attach PDF'}
         </Button>
-        <span className="muted">Up to 5 MB per PDF</span>
       </div>}
     </div>
   );

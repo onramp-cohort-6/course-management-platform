@@ -27,10 +27,12 @@ export default async function RosterPage({ params }: { params: Promise<{ courseI
             <p>{published ? 'Published · Course code ' + course.courseCode : course.status === 'DRAFT' ? 'Draft' : 'Archived'}</p>
           </div>
         </div>
-        {course.status !== 'ARCHIVED' && <CourseForm tenantId={tenant.id} courseId={courseId} course={course} />}
-        {course.status === 'DRAFT' && (
+        <div className="ml-auto flex flex-wrap items-start justify-end gap-2">
+          {course.status !== 'ARCHIVED' && <CourseForm tenantId={tenant.id} courseId={courseId} course={course} />}
+          {course.status === 'DRAFT' && (
             <PublishCourse tenantId={tenant.id} courseId={courseId} ready={ready} />
-        )}
+          )}
+        </div>
       </div>
       {(course.category || course.description) && <section className="panel mb-5">
         {course.category && <span className="text-sm font-semibold text-primary">{course.category}</span>}

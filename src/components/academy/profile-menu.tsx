@@ -31,10 +31,13 @@ export function ProfileMenu({ name, email }: { name: string; email: string }) {
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full p-1 pr-2 hover:bg-muted"
         aria-label="Profile menu">
         <span className="avatar">{initials}</span>
-        <span className="hidden max-w-48 truncate text-sm font-semibold sm:block">{name}</span>
-        <Icon name="down" size={16} />
+        <span className="min-w-0 flex-1 text-sm font-semibold">
+          <span className="block truncate">{name}</span>
+          <span className="block text-xs font-normal text-muted-foreground">Academy Admin</span>
+        </span>
+        <Icon name="down" className="rotate-180" size={16} />
       </summary>
-      <div className="panel absolute right-0 top-full z-10 mt-2 w-64 max-w-[85vw] !p-2 text-sm shadow-lg">
+      <div className="panel absolute left-0 bottom-full z-10 mb-2 w-64 max-w-[85vw] !p-2 text-sm shadow-lg">
         <div className="mb-1 border-b border-border px-3 py-2">
           <p className="break-words font-semibold">{name}</p>
           <p className="muted break-all text-xs">{email}</p>
