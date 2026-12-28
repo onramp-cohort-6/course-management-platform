@@ -26,6 +26,7 @@ test('Admin filters courses and opens an academy roster', async ({ tenantId, pag
     data: { moduleId: courseModule.id, title: 'Lesson ' + position, content: 'Lesson text', position, status: 'PUBLISHED' },
   })));
   const enrollment = { courseId: course.id, studentId: student.id };
+  await db.lesson.create({ data: { moduleId: courseModule.id, title: 'Draft', content: 'Draft', position: 2, status: 'DRAFT' } });
   await signIn(page, admin.email);
   await page.getByRole('link', { name: 'Courses' }).click();
   await expect(page.locator('tbody tr')).toHaveCount(3);
@@ -36,12 +37,19 @@ test('Admin filters courses and opens an academy roster', async ({ tenantId, pag
   await page.getByRole('combobox', { name: 'Student' }).selectOption(student.id);
   await page.getByRole('button', { name: 'Enroll student' }).click();
   await expect(page.getByText(student.email)).toBeVisible();
+  const row = page.getByRole('listitem').filter({ hasText: student.email });
+  await expect(row).toContainText('Not started');
+  await expect(row).toContainText('0 of 2 published lessons completed');
+  await expect(row.getByText('0%', { exact: true })).toBeVisible();
   await db.lessonProgress.create({ data: { studentId: student.id, lessonId: lessons[0].id } });
   await page.getByRole('button', { name: 'Cancel enrollment' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel enrollment' }).click();
   await expect(page.getByText('Enrolled students (0)')).toBeVisible();
+  await expect(row).toContainText('In progress');
+  await expect(row).toContainText('50%');
   await page.getByRole('button', { name: 'Reactivate' }).click();
   await expect(page.getByText('Enrolled students (1)')).toBeVisible();
+  await expect(row).toContainText('1 of 2 published lessons completed');
   expect(await db.enrollment.findUniqueOrThrow({ where: { studentId_courseId: enrollment } }))
     .toMatchObject({ status: 'ACTIVE', cancelledAt: null });
   expect(await db.lessonProgress.count({ where: { studentId: student.id, lessonId: lessons[0].id } })).toBe(1);
@@ -61,6 +69,10 @@ test('Admin filters courses and opens an academy roster', async ({ tenantId, pag
   await db.lessonProgress.create({ data: { studentId: student.id, lessonId: lessons[1].id } });
   await page.reload();
   await expect(design.getByRole('cell').last()).toHaveText('1');
+  await page.getByRole('link', { name: 'View enrolled students for Design' }).click();
+  await expect(row).toContainText('Completed');
+  await expect(row).toContainText('100%');
+  await expect(row).toContainText('2 of 2 published lessons completed');
   await page.goto('/dashboard');
   await expect(page.locator('main dd')).toHaveText(['3', '2', '1', '1']);
   await db.enrollment.update({

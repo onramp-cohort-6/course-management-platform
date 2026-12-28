@@ -86,14 +86,20 @@ export async function getCourseDetails(tenantId: string, courseId: string) {
   if (!course) return null;
 
   const published = course.status === 'PUBLISHED';
-  const [instructors, available] = await Promise.all([
+  const lessonIds = course.modules.flatMap(module =>
+    module.lessons.filter(lesson => lesson.status === 'PUBLISHED').map(lesson => lesson.id));
+  const [instructors, available, progress] = await Promise.all([
     listInstructors(tenantId),
     published ? listAvailableStudents(tenantId, courseId) : [],
+    lessonIds.length && course.enrollments.length ? prismaDb.lessonProgress.groupBy({
+      by: ['studentId'], where: { lessonId: { in: lessonIds } }, _count: true,
+    }) : [],
   ]);
-  const ready = Boolean(course.instructorId) && course.modules.some(module =>
-    module.lessons.some(lesson => lesson.status === 'PUBLISHED'));
+  const ready = Boolean(course.instructorId) && lessonIds.length > 0;
+  const completed = new Map(progress.map(row => [row.studentId, row._count]));
   const enrollments = course.enrollments.map(({ student, status }) => ({
     ...student, cancelled: status === 'CANCELLED',
+    completedLessons: completed.get(student.id) ?? 0, totalLessons: lessonIds.length,
   }));
   return { course, published, ready, instructors, available, enrollments };
 }

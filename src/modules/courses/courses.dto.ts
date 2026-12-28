@@ -40,8 +40,12 @@ export const directorySchema = z.object({ courses: z.array(rowSchema), instructo
 export const detailsSchema = z.object({
   course: courseSchema.extend({ category: z.string().nullable(), description: z.string().nullable(), courseCode: z.string(), modules: z.array(moduleSchema) }),
   published: z.boolean(), ready: z.boolean(), instructors: z.array(courseMemberSchema),
-  available: z.array(courseMemberSchema), enrollments: z.array(courseMemberSchema.extend({ cancelled: z.boolean() })),
+  available: z.array(courseMemberSchema),
+  enrollments: z.array(courseMemberSchema.extend({
+    cancelled: z.boolean(), completedLessons: z.number().int().nonnegative(), totalLessons: z.number().int().nonnegative(),
+  })),
 }).nullable();
+export type RosterStudent = NonNullable<z.infer<typeof detailsSchema>>['enrollments'][number];
 export const assignedSchema = z.array(courseSchema.omit({ instructorId: true }).extend({
   id: z.string(), courseCode: z.string(), ready: z.boolean(),
 }));

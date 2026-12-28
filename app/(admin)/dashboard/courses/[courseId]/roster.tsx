@@ -8,13 +8,32 @@ import { useCourseFeedback } from '~/components/academy/use-course-feedback';
 import { useTRPC } from '~/trpc/react';
 
 import type { Student, EnrollmentInput } from '~/modules/enrollments/enrollments.dto';
+import type { RosterStudent } from '~/modules/courses/courses.dto';
+
+function StudentProgress({ student }: { student: RosterStudent }) {
+  const { completedLessons: done, totalLessons: total } = student;
+  const complete = total > 0 && done === total;
+  const percent = total ? Math.floor(100 * done / total) : 0;
+  const status = !total ? 'No published lessons' : complete ? 'Completed' : done ? 'In progress' : 'Not started';
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+        <span className={complete ? 'text-emerald-700' : 'text-foreground'}>{status}</span>
+        <span className="tabular-nums">{percent}%</span>
+      </div>
+      <progress aria-label={student.fullName + ' course progress'} value={done} max={total || 1}
+        className={`my-1.5 block h-1.5 w-full overflow-hidden rounded-full ${complete ? 'accent-emerald-600' : 'accent-primary'}`} />
+      <p className="muted">{done} of {total} published lessons completed</p>
+    </div>
+  );
+}
 
 export function Roster({ tenantId, courseId, published, available, enrollments }: {
   tenantId: string;
   courseId: string;
   published: boolean;
   available: Student[];
-  enrollments: (Student & { cancelled: boolean })[];
+  enrollments: RosterStudent[];
 }) {
   const trpc = useTRPC();
   const feedback = useCourseFeedback('Could not update enrollment. Refresh the roster and try again.');
@@ -62,12 +81,13 @@ export function Roster({ tenantId, courseId, published, available, enrollments }
             {!students.length && <p className="muted mt-4">No students enrolled yet.</p>}
             <ul className="mt-3 divide-y divide-border">
               {students.map(student => (
-                <li key={student.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <li key={student.id} className="grid items-center gap-3 py-4 text-sm md:grid-cols-[1fr_1fr_10rem] md:gap-6">
                   <div className="break-all">
                     <p className="font-semibold">{student.fullName}</p>
                     <p className="muted">{student.email}</p>
                   </div>
-                  {published && <Button variant="outline" size="sm" disabled={pending}
+                  <StudentProgress student={student} />
+                  {published && <Button className="justify-self-start md:justify-self-end" variant="outline" size="sm" disabled={pending}
                     onClick={() => {
                       if (cancelled) return update(student.id, 'reactivate');
                       setTarget(student);
