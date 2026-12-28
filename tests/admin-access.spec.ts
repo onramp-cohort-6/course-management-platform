@@ -27,7 +27,12 @@ test('Admin tRPC checks academy scope and current membership for dashboard, invi
   await signIn(page, admin.email);
   const response = await counts(tenantId);
   expect(response.status()).toBe(200);
-  expect((await response.json()).result.data.json).toEqual({ STUDENT: { members: 0, invitations: 0 }, INSTRUCTOR: { members: 0, invitations: 0 } });
+  expect((await response.json()).result.data.json).toEqual({
+    ADMIN: { members: 1, invitations: 0 },
+    STUDENT: { members: 0, invitations: 0 },
+    INSTRUCTOR: { members: 0, invitations: 0 },
+    totalCourses: 0, publishedCourses: 0, enrollments: 0, completions: 0, pendingInvitations: 0,
+  });
   const staleTenantId = randomUUID();
   expect((await counts(staleTenantId)).status()).toBe(403);
   expect((await save(staleTenantId)).status()).toBe(403);

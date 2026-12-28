@@ -2,7 +2,7 @@ import 'server-only';
 import { prismaDb } from 'prisma/prismaDb';
 import { randomBytes } from 'node:crypto';
 import { listAvailableStudents } from '../enrollments/enrollments.service';
-import type { DraftInput, AssignmentInput, CourseRow } from './courses.dto';
+import type { DraftInput, EditCourseInput, AssignmentInput, CourseRow } from './courses.dto';
 
 async function listInstructors(tenantId: string) {
   const instructors = await prismaDb.academyMembership.findMany({
@@ -11,6 +11,28 @@ async function listInstructors(tenantId: string) {
     select: { user: { select: { id: true, fullName: true, email: true } } },
   });
   return instructors.map(member => member.user);
+}
+
+export function getCourseCompletions(tenantId: string) {
+  // Progress is unique per student and lesson. Only return aggregate counts to the app.
+  return prismaDb.$queryRaw<{ courseId: string; completed: number }[]>`
+    WITH lessons AS (
+      SELECT m."courseId", l.id, count(*) OVER (PARTITION BY m."courseId") AS total
+      FROM "Course" c
+      JOIN "Module" m ON m."courseId" = c.id
+      JOIN "Lesson" l ON l."moduleId" = m.id
+      WHERE c."tenantId" = ${tenantId} AND l.status = 'PUBLISHED'
+    )
+    SELECT "courseId", count(*)::int AS completed FROM (
+      SELECT l."courseId", p."studentId"
+      FROM lessons l
+      JOIN "LessonProgress" p ON p."lessonId" = l.id
+      JOIN "Enrollment" e ON e."courseId" = l."courseId" AND e."studentId" = p."studentId"
+      WHERE e.status = 'ACTIVE'
+      GROUP BY l."courseId", p."studentId", l.total
+      HAVING count(*) = l.total
+    ) finished GROUP BY "courseId"
+  `;
 }
 
 export async function getCourseDirectory(tenantId: string) {
@@ -25,25 +47,7 @@ export async function getCourseDirectory(tenantId: string) {
         _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
       },
     }),
-    // Progress is unique per student and lesson. Only return aggregate counts to the app.
-    prismaDb.$queryRaw<{ courseId: string; completed: number }[]>`
-      WITH lessons AS (
-        SELECT m."courseId", l.id, count(*) OVER (PARTITION BY m."courseId") AS total
-        FROM "Course" c
-        JOIN "Module" m ON m."courseId" = c.id
-        JOIN "Lesson" l ON l."moduleId" = m.id
-        WHERE c."tenantId" = ${tenantId} AND l.status = 'PUBLISHED'
-      )
-      SELECT "courseId", count(*)::int AS completed FROM (
-        SELECT l."courseId", p."studentId"
-        FROM lessons l
-        JOIN "LessonProgress" p ON p."lessonId" = l.id
-        JOIN "Enrollment" e ON e."courseId" = l."courseId" AND e."studentId" = p."studentId"
-        WHERE e.status = 'ACTIVE'
-        GROUP BY l."courseId", p."studentId", l.total
-        HAVING count(*) = l.total
-      ) finished GROUP BY "courseId"
-    `,
+    getCourseCompletions(tenantId),
   ]);
   const completed = new Map(completions.map(row => [row.courseId, row.completed]));
   const rows: CourseRow[] = courses.map(({ _count, ...course }) => ({

@@ -61,10 +61,14 @@ test('Admin filters courses and opens an academy roster', async ({ tenantId, pag
   await db.lessonProgress.create({ data: { studentId: student.id, lessonId: lessons[1].id } });
   await page.reload();
   await expect(design.getByRole('cell').last()).toHaveText('1');
+  await page.goto('/dashboard');
+  await expect(page.locator('main dd')).toHaveText(['3', '2', '1', '1']);
   await db.enrollment.update({
     where: { studentId_courseId: enrollment }, data: { status: 'CANCELLED', cancelledAt: new Date() },
   });
   await page.reload();
+  await expect(page.locator('main dd')).toHaveText(['3', '2', '0', '0']);
+  await page.getByRole('link', { name: 'Courses' }).click();
   await expect(design.getByRole('cell').last()).toHaveText('0');
   await page.getByRole('link', { name: 'View enrolled students for Writing' }).click();
   await expect(page.getByRole('button', { name: 'Enroll student' })).toHaveCount(0);
