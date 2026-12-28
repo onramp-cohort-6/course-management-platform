@@ -3,8 +3,8 @@ import { InvalidPdf } from '~/server/storage/lesson-pdfs';
 import { courseMutationSchema } from '../academy/course-types';
 import { TRPCError } from '@trpc/server';
 import { adminProcedure, adminFormProcedure } from '~/server/api/trpc';
-import { editContentSchema, moveContentSchema, pdfFormSchema, attachmentSchema, contentInputSchema, publishLessonSchema } from './course-content.dto';
-import { editContent, moveContent, attachPdf, removePdf, createContent, publishDraftLesson } from './course-content.service';
+import { deleteContentSchema, editContentSchema, moveContentSchema, pdfFormSchema, attachmentSchema, contentInputSchema, publishLessonSchema } from './course-content.dto';
+import { deleteContent, editContent, moveContent, attachPdf, removePdf, createContent, publishDraftLesson } from './course-content.service';
 
 export const addProcedure = adminProcedure.input(contentInputSchema).output(courseMutationSchema)
   .mutation(async ({ ctx, input }) => {
@@ -56,4 +56,11 @@ export const moveProcedure = adminProcedure.input(moveContentSchema).output(cour
       if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034')) throw error;
     }
     throw new TRPCError({ code: 'CONFLICT', message: 'The outline changed. Check the refreshed order and try again.' });
+  });
+
+export const deleteProcedure = adminProcedure.input(deleteContentSchema).output(courseMutationSchema)
+  .mutation(async ({ ctx, input }) => {
+    const error = await deleteContent(ctx.tenantId, input);
+    if (error) throw new TRPCError({ code: 'CONFLICT', message: error });
+    return { success: true };
   });

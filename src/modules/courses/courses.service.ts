@@ -64,6 +64,7 @@ export async function getCourseDetails(tenantId: string, courseId: string) {
           lessons: {
             orderBy: { position: 'asc' },
             select: { id: true, title: true, minutes: true, content: true, status: true,
+              _count: { select: { progress: true, materials: true } },
               materials: {
                 where: { kind: 'PDF', storageKey: { startsWith: 'lesson-pdfs/' } },
                 orderBy: { createdAt: 'asc' }, select: { id: true, title: true },

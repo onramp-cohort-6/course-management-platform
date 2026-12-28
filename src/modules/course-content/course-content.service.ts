@@ -1,7 +1,7 @@
 import { uploadPdf, deletePdf } from '~/server/storage/lesson-pdfs';
 import 'server-only';
 import { prismaDb } from 'prisma/prismaDb';
-import type { ContentInput, EditContentInput, MoveContentInput } from './course-content.dto';
+import type { ContentInput, DeleteContentInput, EditContentInput, MoveContentInput } from './course-content.dto';
 
 export function createContent(tenantId: string, input: ContentInput) {
   const { courseId, moduleId, title } = input;
@@ -161,4 +161,56 @@ export function moveContent(tenantId: string, input: MoveContentInput) {
     }
     return true;
   }, { isolationLevel: 'Serializable' });
+}
+
+export async function deleteContent(tenantId: string, { courseId, moduleId, target }: DeleteContentInput) {
+  const result = await prismaDb.$transaction(async tx => {
+    // Lock parents before reading their children. FK inserts (including progress)
+    // must finish before our checks or wait until this transaction ends.
+    const [course] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM "Course" WHERE id = ${courseId} AND "tenantId" = ${tenantId} FOR UPDATE
+    `;
+    if (!course || course.status === 'ARCHIVED') return { error: 'This course is unavailable or archived.' };
+    const [parent] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Module" WHERE id = ${moduleId} AND "courseId" = ${courseId} FOR UPDATE
+    `;
+    if (!parent) return { error: 'This module is no longer available.' };
+
+    const lessons = await tx.$queryRaw<{ id: string; status: string }[]>`
+      SELECT id, status FROM "Lesson" WHERE "moduleId" = ${moduleId} ORDER BY id FOR UPDATE
+    `;
+    const affected = target.kind === 'lesson' ? lessons.filter(row => row.id === target.lessonId) : lessons;
+    const expected = new Set(target.kind === 'lesson' ? [target.lessonId] : target.lessonIds);
+    if (affected.length !== expected.size || affected.some(row => !expected.has(row.id))) {
+      return { error: 'The module changed. Review its lessons and try again.' };
+    }
+    if (affected.some(row => row.status === 'ARCHIVED')) {
+      return { error: 'Archived lessons cannot be deleted.' };
+    }
+
+    const ids = affected.map(row => row.id);
+    const progress = await tx.lessonProgress.findFirst({ where: { lessonId: { in: ids } }, select: { lessonId: true } });
+    if (progress) return { error: 'Student progress has been recorded. Deletion is blocked to preserve it.' };
+    if (course.status === 'PUBLISHED' && affected.some(row => row.status === 'PUBLISHED')) {
+      const remaining = await tx.lesson.findFirst({
+        where: { module: { courseId }, status: 'PUBLISHED', id: { notIn: ids } }, select: { id: true },
+      });
+      if (!remaining) return { error: 'Publish another lesson first. A published course needs at least one published lesson.' };
+    }
+
+    const files = await tx.material.findMany({
+      where: { lessonId: { in: ids }, kind: 'PDF', storageKey: { startsWith: 'lesson-pdfs/' } },
+      select: { storageKey: true },
+    });
+    if (target.kind === 'lesson') await tx.lesson.delete({ where: { id: target.lessonId } });
+    else await tx.module.delete({ where: { id: moduleId } });
+    return { files };
+  }, { isolationLevel: 'ReadCommitted' });
+
+  if (result.error) return result.error;
+  // Never remove files before the database deletion commits.
+  for (const file of result.files ?? []) {
+    if (file.storageKey) await deletePdf(file.storageKey);
+  }
+  return null;
 }

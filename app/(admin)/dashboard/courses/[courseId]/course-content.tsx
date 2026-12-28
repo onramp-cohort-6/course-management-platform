@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Modal } from '~/components/academy/academy-ui';
 import { useOutlineSort } from './outline-sort';
+import { DeleteContentDialog, type DeleteTarget } from './delete-content-dialog';
 import { LessonPdfs } from './lesson-pdfs';
 import { ContentFields } from '~/components/academy/content-fields';
 import { Icon } from '~/components/academy/icon';
@@ -14,12 +15,14 @@ import { useTRPC } from '~/trpc/react';
 
 import type { Module } from '~/modules/course-content/course-content.dto';
 
-export function CourseContent({ tenantId, courseId, modules, editable }: {
+export function CourseContent({ tenantId, courseId, modules, published, editable }: {
   tenantId: string;
   courseId: string;
   modules: Module[];
+  published: boolean;
   editable: boolean;
 }) {
+  const [deletion, setDeletion] = useState<DeleteTarget>();
   const [dialog, setDialog] = useState<
     | { kind: 'module'; item?: Module }
     | { kind: 'lesson'; moduleId: string; item?: Module['lessons'][number] }
@@ -97,6 +100,8 @@ export function CourseContent({ tenantId, courseId, modules, editable }: {
             <h3 className="min-w-24 flex-1 [overflow-wrap:anywhere]"><Icon name="layers" size={17} />{item.title}</h3>
             {editable && <Button size="sm" variant="outline" disabled={pending}
               onClick={() => setDialog({ kind: 'module', item })}>Edit module</Button>}
+            {editable && <Button size="sm" variant="outline" className="text-red-700" disabled={pending}
+              onClick={() => setDeletion({ module: item })}>Delete module</Button>}
           </div>
           {item.lessons.map((lesson, lessonIndex) => (
             <div key={lesson.id} data-lesson={lesson.id} {...sort.rowProps(lesson.id, lessonIndex)}
@@ -117,6 +122,8 @@ export function CourseContent({ tenantId, courseId, modules, editable }: {
                     <div className="flex flex-wrap gap-2">
                       <Button variant="outline" disabled={pending}
                         onClick={() => setDialog({ kind: 'lesson', moduleId: item.id, item: lesson })}>Edit lesson</Button>
+                      <Button variant="outline" className="text-red-700" disabled={pending}
+                        onClick={() => setDeletion({ module: item, lesson })}>Delete lesson</Button>
                     </div>
                   )}
                   {editable && lesson.status === 'DRAFT' && (
@@ -134,6 +141,9 @@ export function CourseContent({ tenantId, courseId, modules, editable }: {
           </Button>}
         </section>
       ))}
+      {deletion && <DeleteContentDialog tenantId={tenantId} courseId={courseId}
+        target={deletion} onClose={() => setDeletion(undefined)}
+        publishedCount={published ? modules.flatMap(item => item.lessons).filter(lesson => lesson.status === 'PUBLISHED').length : null} />}
       {dialog && <Modal title={title} onClose={() => { if (!pending) setDialog(undefined); }}>
         <form className="modal-body form-stack" onSubmit={save}>
           <ContentFields kind={dialog.kind} initial={dialog.item} />

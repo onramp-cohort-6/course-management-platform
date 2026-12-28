@@ -75,11 +75,23 @@ test('Admin edits a course and controls lesson PDF access', async ({ tenantId, p
     expect((await (await learner.request.get(url)).body()).equals(buffer)).toBe(true);
     await db.enrollment.updateMany({ where: { courseId: course.id }, data: { status: 'CANCELLED' } });
     expect((await learner.request.get(url)).status()).toBe(404);
+    await page.getByRole('button', { name: 'Delete lesson' }).click();
+    await expect(page.getByRole('dialog')).toContainText('at least one published lesson');
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Remove Notes.pdf' }).click();
     await expect(link).toHaveCount(0);
     expect(objects.size).toBe(0);
     expect((await page.request.get(url)).status()).toBe(404);
+    await picker.setInputFiles({ ...file, buffer });
+    await expect(link).toBeVisible();
+    await db.course.update({ where: { id: course.id }, data: { status: 'DRAFT' } });
+    await page.reload();
+    await page.getByRole('button', { name: 'Delete module' }).click();
+    await expect(form).toContainText('1 attachment');
+    await form.getByRole('button', { name: 'Delete module' }).click();
+    await expect(page.getByText('No modules yet.')).toBeVisible();
+    expect(objects.size).toBe(0);
   } finally {
     storage.close();
     await learner.close();

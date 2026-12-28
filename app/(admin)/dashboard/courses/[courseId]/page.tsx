@@ -34,7 +34,7 @@ export default async function RosterPage({ params }: { params: Promise<{ courseI
       </section>}
       <Assignment key={courseId + course.instructorId} tenantId={tenant.id} courseId={courseId}
         currentId={course.instructorId} instructors={instructors} />
-      <CourseContent key={'content-' + courseId} tenantId={tenant.id} courseId={courseId} modules={course.modules} editable={course.status !== 'ARCHIVED'} />
+      <CourseContent key={'content-' + courseId} tenantId={tenant.id} courseId={courseId} modules={course.modules} published={published} editable={course.status !== 'ARCHIVED'} />
       <Roster key={courseId} tenantId={tenant.id} courseId={courseId} published={published}
         available={available} enrollments={enrollments} />
     </>

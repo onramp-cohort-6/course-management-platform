@@ -18,6 +18,7 @@ export const moduleSchema = z.object({
   lessons: z.array(z.object({
     id: z.string(), title: z.string(), minutes: z.number(), content: z.string(),
     status: courseStatusSchema,
+    _count: z.object({ progress: z.number(), materials: z.number() }),
     materials: z.array(z.object({ id: z.string(), title: z.string() })),
   })),
 });
@@ -49,3 +50,13 @@ export const moveContentSchema = z.object({
 
 export type EditContentInput = z.infer<typeof editContentSchema>;
 export type MoveContentInput = z.infer<typeof moveContentSchema>;
+
+export const deleteContentSchema = z.object({
+  courseId: id,
+  moduleId: id,
+  target: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('lesson'), lessonId: id }),
+    z.object({ kind: z.literal('module'), lessonIds: z.array(id) }),
+  ]),
+});
+export type DeleteContentInput = z.infer<typeof deleteContentSchema>;
