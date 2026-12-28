@@ -4,6 +4,13 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button } from '~/components/ui/button';
 import { Icon, type IconName } from './icon';
 
+const courseStatusLabels = { draft: 'Draft', published: 'Published', archived: 'Archived' } as const;
+export type CourseStatus = keyof typeof courseStatusLabels;
+
+export function CourseStatusPill({ status }: { status: CourseStatus }) {
+  return <span className={`status-pill ${status}`}>{courseStatusLabels[status]}</span>;
+}
+
 export function Modal({ title, children, onClose, sheet = false }: { title: string; children: ReactNode; onClose: () => void; sheet?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();

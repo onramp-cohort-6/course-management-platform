@@ -1,9 +1,11 @@
+import { coursesRouter } from '~/modules/courses/courses.router';
 import { itemsRouter } from '~/modules/items/items.router';
 import { learningRouter } from '~/modules/learning/learning.router';
 import { tenantsRouter } from '~/modules/tenants/tenants.router';
 import { createTRPCRouter } from './trpc';
 
 export const appRouter = createTRPCRouter({
+  courses: coursesRouter,
   items: itemsRouter,
   learning: learningRouter,
   tenants: tenantsRouter,

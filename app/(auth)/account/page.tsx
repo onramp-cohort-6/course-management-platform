@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Button } from '~/components/ui/button';
+import { teachingCoursePath } from '~/modules/courses/routes';
 import { academiesPath } from '~/modules/super-admin/routes';
 import { accountRoleLabels, getCurrentAccount, listAccountMemberships } from '~/server/auth/accounts';
 import { logout } from '~/server/auth/actions';
@@ -54,7 +55,10 @@ export default async function AccountPage({ searchParams }: PageProps<'/account'
       {memberships.length === 0 && <p className="muted mt-5">You haven’t joined an academy yet.</p>}
       <div className="mt-6 flex flex-wrap gap-3">
         {active?.role === 'STUDENT' && <Button asChild><Link href={`/learn/${active.tenant.slug}`}>Open my courses</Link></Button>}
-        <Button asChild variant={active?.role === 'STUDENT' ? 'outline' : 'default'}><Link href="/">Open course demo</Link></Button>
+        {active?.role === 'INSTRUCTOR' && <Button asChild><Link href={teachingCoursePath(active.tenant.slug)}>Teaching courses</Link></Button>}
+        <Button asChild variant={active?.role === 'STUDENT' || active?.role === 'INSTRUCTOR' ? 'outline' : 'default'}>
+          <Link href="/">Open course demo</Link>
+        </Button>
         <Button asChild variant="outline"><Link href="/signup">Accept an invitation</Link></Button>
         <form action={logout}>
           <Button type="submit" variant="outline">Sign out</Button>
