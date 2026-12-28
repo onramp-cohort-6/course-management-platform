@@ -5,6 +5,8 @@ import { courseMemberSchema, courseStatusSchema } from '../academy/course-types'
 export const courseForm = z.instanceof(FormData).transform(form => Object.fromEntries(form));
 
 const fieldsSchema = z.object({
+  cover: z.instanceof(File).optional(),
+  removeCover: z.literal('on').optional(),
   title: z.string().trim().min(1, 'Enter a course title.').max(200),
   category: z.string().trim().max(80).optional(),
   description: z.string().trim().max(4000).optional(),
@@ -33,12 +35,13 @@ const courseSchema = z.object({
   title: z.string(), status: courseStatusSchema, instructorId: z.string().nullable(),
 });
 const rowSchema = courseSchema.extend({
+  coverFile: z.string().nullable(),
   id: z.string(), instructor: courseMemberSchema.omit({ id: true }).nullable(),
   enrolled: z.number().int(), completed: z.number().int(),
 });
 export const directorySchema = z.object({ courses: z.array(rowSchema), instructors: z.array(courseMemberSchema) });
 export const detailsSchema = z.object({
-  course: courseSchema.extend({ category: z.string().nullable(), description: z.string().nullable(), courseCode: z.string(), modules: z.array(moduleSchema) }),
+  course: courseSchema.extend({ coverFile: z.string().nullable(), category: z.string().nullable(), description: z.string().nullable(), courseCode: z.string(), modules: z.array(moduleSchema) }),
   published: z.boolean(), ready: z.boolean(), instructors: z.array(courseMemberSchema),
   available: z.array(courseMemberSchema),
   enrollments: z.array(courseMemberSchema.extend({

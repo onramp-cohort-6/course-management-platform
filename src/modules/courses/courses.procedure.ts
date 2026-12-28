@@ -1,8 +1,8 @@
 import { courseMutationSchema } from '../academy/course-types';
 import { TRPCError } from '@trpc/server';
-import { adminProcedure, protectedProcedure } from '~/server/api/trpc';
+import { adminProcedure, adminFormProcedure, protectedProcedure } from '~/server/api/trpc';
 import {
-  academySchema, assignedSchema, assignmentSchema, courseIdSchema,
+  courseForm, academySchema, assignedSchema, assignmentSchema, courseIdSchema,
   detailsSchema, directorySchema, draftSchema, editCourseSchema, publishCourseSchema,
 } from './courses.dto';
 import {
@@ -15,7 +15,7 @@ export const listProcedure = adminProcedure.output(directorySchema)
 export const detailsProcedure = adminProcedure.input(courseIdSchema).output(detailsSchema)
   .query(({ ctx, input }) => getCourseDetails(ctx.tenantId, input.courseId));
 
-export const createProcedure = adminProcedure.input(draftSchema).output(courseMutationSchema)
+export const createProcedure = adminFormProcedure.input(courseForm.pipe(draftSchema)).output(courseMutationSchema)
   .mutation(async ({ ctx, input }) => {
     if (!await createDraft(ctx.tenantId, input)) {
       throw new TRPCError({ code: 'BAD_REQUEST', message: 'Select an instructor from this academy.' });
@@ -23,7 +23,7 @@ export const createProcedure = adminProcedure.input(draftSchema).output(courseMu
     return { success: true };
   });
 
-export const updateProcedure = adminProcedure.input(editCourseSchema).output(courseMutationSchema)
+export const updateProcedure = adminFormProcedure.input(courseForm.pipe(editCourseSchema)).output(courseMutationSchema)
   .mutation(async ({ ctx, input }) => {
     const result = await updateCourse(ctx.tenantId, ctx.account.id, input);
     if (!result) throw new TRPCError({ code: 'CONFLICT', message: 'This course is unavailable or archived.' });

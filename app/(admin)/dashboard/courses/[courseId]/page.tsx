@@ -1,3 +1,4 @@
+import { CourseCover } from '../course-cover';
 import { CourseForm } from '../course-form';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -19,13 +20,16 @@ export default async function RosterPage({ params }: { params: Promise<{ courseI
     <>
       <Link href="/dashboard/courses" className="text-sm font-semibold text-primary hover:underline">Back to courses</Link>
       <div className="page-heading mt-4 flex-wrap">
-        <div>
-          <h1>{course.title}</h1>
-          <p>{published ? 'Published · Course code ' + course.courseCode : course.status === 'DRAFT' ? 'Draft' : 'Archived'}</p>
+        <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-4 max-sm:flex-auto">
+          <CourseCover course={course} large />
+          <div className="min-w-0">
+            <h1>{course.title}</h1>
+            <p>{published ? 'Published · Course code ' + course.courseCode : course.status === 'DRAFT' ? 'Draft' : 'Archived'}</p>
+          </div>
         </div>
         {course.status !== 'ARCHIVED' && <CourseForm tenantId={tenant.id} courseId={courseId} course={course} />}
         {course.status === 'DRAFT' && (
-          <PublishCourse tenantId={tenant.id} courseId={courseId} ready={ready} />
+            <PublishCourse tenantId={tenant.id} courseId={courseId} ready={ready} />
         )}
       </div>
       {(course.category || course.description) && <section className="panel mb-5">

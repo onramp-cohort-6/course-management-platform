@@ -11,7 +11,7 @@ export function isAcademyLogoFile(file: string) {
   return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.webp$/.test(file);
 }
 
-async function normalizeLogo(file: File) {
+async function normalizeLogo(file: File, cover: boolean) {
   const error = logoFileError(file);
   if (error) throw new InvalidAcademyLogoError(error);
 
@@ -24,7 +24,7 @@ async function normalizeLogo(file: File) {
   try {
     return await sharp(bytes, { limitInputPixels: 16_000_000 })
       .autoOrient()
-      .resize(512, 512, { fit: 'inside', withoutEnlargement: true })
+      .resize(cover ? 960 : 512, cover ? 640 : 512, { fit: 'inside', withoutEnlargement: true })
       .webp()
       .toBuffer();
   } catch {
@@ -32,11 +32,15 @@ async function normalizeLogo(file: File) {
   }
 }
 
-export async function uploadAcademyLogo(file: File) {
-  const body = await normalizeLogo(file);
+export function uploadAcademyLogo(file: File) {
+  return uploadImage(file, 'academy-logos');
+}
+
+export async function uploadImage(file: File, folder: 'academy-logos' | 'course-covers') {
+  const body = await normalizeLogo(file, folder === 'course-covers');
   const { client, bucket } = logoStorage();
   const filename = `${randomUUID()}.webp`;
-  const key = `academy-logos/${filename}`;
+  const key = `${folder}/${filename}`;
 
   try {
     await client.send(new PutObjectCommand({
@@ -47,7 +51,7 @@ export async function uploadAcademyLogo(file: File) {
     throw new AcademyLogoStorageError('Could not store the logo. Check the storage connection and try again.', { cause: error });
   }
 
-  return { key, url: `/api/academy-logos/${filename}` };
+  return { key, filename, url: `/api/${folder}/${filename}` };
 }
 
 export async function removeAcademyLogo(key: string) {
@@ -59,9 +63,12 @@ export async function removeAcademyLogo(key: string) {
   }
 }
 
-export async function readAcademyLogo(filename: string) {
+export async function readImage(filename: string, folder: 'academy-logos' | 'course-covers' = 'academy-logos') {
   const { client, bucket } = logoStorage();
   return client.send(new GetObjectCommand({
-    Bucket: bucket, Key: `academy-logos/${filename}`,
+    Bucket: bucket, Key: `${folder}/${filename}`,
   }), { abortSignal: AbortSignal.timeout(8000) });
 }
+
+export const readAcademyLogo = readImage;
+export const removeImage = removeAcademyLogo;

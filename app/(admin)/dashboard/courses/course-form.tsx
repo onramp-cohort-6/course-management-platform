@@ -8,7 +8,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useCourseFeedback } from '~/components/academy/use-course-feedback';
 import { useTRPC } from '~/trpc/react';
 
-type Fields = { title: string; category: string | null; description: string | null };
+type Fields = { coverFile: string | null; title: string; category: string | null; description: string | null };
 type Props = { tenantId: string } & (
   | { instructors: Instructor[]; course?: never; courseId?: never }
   | { course: Fields; courseId: string; instructors?: never }
@@ -17,7 +17,7 @@ type Props = { tenantId: string } & (
 export function CourseForm({ tenantId, instructors, course, courseId }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trpc = useTRPC();
-  const feedback = useCourseFeedback('Could not save the course. Try again.');
+  const feedback = useCourseFeedback('Could not save the course. If uploading a cover, check file storage and try again.');
   const create = useMutation(trpc.courses.create.mutationOptions(feedback));
   const update = useMutation(trpc.courses.update.mutationOptions(feedback));
   const pending = create.isPending || update.isPending;
@@ -27,16 +27,14 @@ export function CourseForm({ tenantId, instructors, course, courseId }: Props) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    const fields = {
-      tenantId, title: String(data.get('title')),
-      category: String(data.get('category')), description: String(data.get('description')),
-    };
+    data.set('tenantId', tenantId);
+    if (course) data.set('courseId', courseId);
     const onSuccess = () => {
       dialog.current?.close();
       toast.success(course ? 'Course updated.' : 'Draft course created.');
     };
-    if (course) update.mutate({ ...fields, courseId }, { onSuccess });
-    else create.mutate({ ...fields, instructorId: String(data.get('instructorId')) }, { onSuccess });
+    if (course) update.mutate(data, { onSuccess });
+    else create.mutate(data, { onSuccess });
   }
 
   return (
@@ -58,6 +56,13 @@ export function CourseForm({ tenantId, instructors, course, courseId }: Props) {
           <label className="field-label">Description (optional)
             <textarea name="description" rows={4} className="field !h-auto" maxLength={4000} defaultValue={course?.description ?? ''} />
           </label>
+          <label className="field-label">Course cover (optional)
+            <input name="cover" type="file" className="field" accept="image/png,image/jpeg,image/webp" />
+            <span className="muted text-xs">PNG, JPEG or WebP up to 2 MB. Defaults to the course initials.</span>
+          </label>
+          {course?.coverFile && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="removeCover" /> Remove current cover
+          </label>}
           {instructors && <label className="field-label">Assigned instructor
             <select className="field" name="instructorId" required>
               <option value="">Select an instructor</option>

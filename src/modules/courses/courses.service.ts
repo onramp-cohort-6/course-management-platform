@@ -1,4 +1,6 @@
 import 'server-only';
+import { TRPCError } from '@trpc/server';
+import { uploadImage, removeImage, InvalidAcademyLogoError } from '~/server/storage/academy-logos';
 import { prismaDb } from 'prisma/prismaDb';
 import { randomBytes } from 'node:crypto';
 import { listAvailableStudents } from '../enrollments/enrollments.service';
@@ -42,7 +44,7 @@ export async function getCourseDirectory(tenantId: string) {
       where: { tenantId },
       orderBy: [{ title: 'asc' }, { id: 'asc' }],
       select: {
-        id: true, title: true, status: true, instructorId: true,
+        id: true, title: true, status: true, instructorId: true, coverFile: true,
         instructor: { select: { fullName: true, email: true } },
         _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
       },
@@ -60,7 +62,7 @@ export async function getCourseDetails(tenantId: string, courseId: string) {
   const course = await prismaDb.course.findFirst({
     where: { id: courseId, tenantId },
     select: {
-      title: true, category: true, description: true, status: true, instructorId: true, courseCode: true,
+      title: true, category: true, description: true, coverFile: true, status: true, instructorId: true, courseCode: true,
       modules: {
         orderBy: { position: 'asc' },
         select: {
@@ -108,15 +110,46 @@ function courseFields({ title, category, description }: DraftInput | EditCourseI
   return { title, category: category || null, description: description || null };
 }
 
+async function saveWithCover(input: DraftInput | EditCourseInput, save: (file?: string | null) => Promise<boolean>) {
+  let uploaded;
+  if (input.cover?.name) {
+    try {
+      uploaded = await uploadImage(input.cover, 'course-covers');
+    } catch (error) {
+      const invalid = error instanceof InvalidAcademyLogoError;
+      throw new TRPCError({
+        code: invalid ? 'BAD_REQUEST' : 'INTERNAL_SERVER_ERROR',
+        message: invalid ? error.message.replace('logo', 'cover') : 'Could not upload the cover. Check file storage.',
+        cause: error,
+      });
+    }
+  }
+  let saved = false;
+  try {
+    saved = await save(uploaded?.filename ?? (input.removeCover ? null : undefined));
+    return saved;
+  } finally {
+    if (!saved && uploaded) await removeImage(uploaded.key);
+  }
+}
+
 export async function updateCourse(tenantId: string, userId: string, input: EditCourseInput) {
-  const result = await prismaDb.course.updateMany({
-    where: {
-      id: input.courseId, tenantId, status: { not: 'ARCHIVED' },
-      tenant: { memberships: { some: { userId, role: 'ADMIN' } } },
-    },
-    data: courseFields(input),
+  const where = {
+    id: input.courseId, tenantId, status: { not: 'ARCHIVED' as const },
+    tenant: { memberships: { some: { userId, role: 'ADMIN' as const } } },
+  };
+  const old = await prismaDb.course.findFirst({ where, select: { coverFile: true } });
+  if (!old) return false;
+  const changed = !!(input.cover?.name || input.removeCover);
+  const saved = await saveWithCover(input, async coverFile => {
+    const result = await prismaDb.course.updateMany({
+      where: { ...where, coverFile: changed ? old.coverFile : undefined },
+      data: { ...courseFields(input), coverFile },
+    });
+    return result.count === 1;
   });
-  return result.count === 1;
+  if (saved && changed && old.coverFile) await removeImage('course-covers/' + old.coverFile);
+  return saved;
 }
 
 export async function createDraft(tenantId: string, input: DraftInput) {
@@ -125,13 +158,15 @@ export async function createDraft(tenantId: string, input: DraftInput) {
     select: { userId: true },
   });
   if (!instructor) return false;
-  await prismaDb.course.create({
-    data: {
-      tenantId, ...courseFields(input), instructorId: input.instructorId, status: 'DRAFT',
-      courseCode: randomBytes(6).toString('hex').toUpperCase(),
-    },
+  return saveWithCover(input, async coverFile => {
+    await prismaDb.course.create({
+      data: {
+        tenantId, ...courseFields(input), coverFile, instructorId: input.instructorId, status: 'DRAFT',
+        courseCode: randomBytes(6).toString('hex').toUpperCase(),
+      },
+    });
+    return true;
   });
-  return true;
 }
 
 export function updateAssignment(tenantId: string, userId: string, { courseId, currentId, nextId }: AssignmentInput) {

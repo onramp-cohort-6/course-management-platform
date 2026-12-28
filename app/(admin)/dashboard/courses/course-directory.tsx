@@ -1,6 +1,7 @@
 'use client';
 
 import type { CourseRow } from '~/modules/courses/courses.dto';
+import { CourseCover } from './course-cover';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -42,8 +43,8 @@ export function CourseDirectory({ courses }: { courses: CourseRow[] }) {
               {visible.map(course => (
                 <tr key={course.id} className="border-t border-border">
                   <td className="font-semibold">
-                    <Link className="hover:text-primary hover:underline" href={'/dashboard/courses/' + course.id}>
-                      {course.title}
+                    <Link className="flex items-center gap-3 hover:text-primary hover:underline" href={'/dashboard/courses/' + course.id}>
+                      <CourseCover course={course} />{course.title}
                     </Link>
                   </td>
                   <td>{course.instructor?.fullName ?? 'Unassigned'}</td>
