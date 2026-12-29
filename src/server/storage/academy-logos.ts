@@ -1,38 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { objectStorage as logoStorage, ObjectStorageError as AcademyLogoStorageError } from './object-storage';
 import sharp from 'sharp';
 import { logoFileError } from '~/modules/tenants/academy-logo';
 
 export class InvalidAcademyLogoError extends Error {}
-export class AcademyLogoStorageError extends Error {}
-
-let client: S3Client | undefined;
-
-function logoStorage() {
-  const bucket = process.env.STORAGE_BUCKET?.trim();
-  const region = process.env.STORAGE_REGION?.trim();
-  const accessKeyId = process.env.STORAGE_ACCESS_KEY_ID?.trim();
-  const secretAccessKey = process.env.STORAGE_SECRET_ACCESS_KEY?.trim();
-  if (!bucket || !region || Boolean(accessKeyId) !== Boolean(secretAccessKey)) {
-    throw new AcademyLogoStorageError('Academy logo storage is not configured.');
-  }
-
-  client ??= new S3Client({
-    region,
-    endpoint: process.env.STORAGE_ENDPOINT?.trim() || undefined,
-    forcePathStyle: process.env.STORAGE_FORCE_PATH_STYLE === 'true',
-    credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
-    requestChecksumCalculation: 'WHEN_REQUIRED',
-    responseChecksumValidation: 'WHEN_REQUIRED',
-  });
-  return { client, bucket };
-}
+export { AcademyLogoStorageError };
 
 export function isAcademyLogoFile(file: string) {
   return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.webp$/.test(file);
 }
 
-async function normalizeLogo(file: File) {
+async function normalizeLogo(file: File, cover: boolean) {
   const error = logoFileError(file);
   if (error) throw new InvalidAcademyLogoError(error);
 
@@ -45,7 +24,7 @@ async function normalizeLogo(file: File) {
   try {
     return await sharp(bytes, { limitInputPixels: 16_000_000 })
       .autoOrient()
-      .resize(512, 512, { fit: 'inside', withoutEnlargement: true })
+      .resize(cover ? 960 : 512, cover ? 640 : 512, { fit: 'inside', withoutEnlargement: true })
       .webp()
       .toBuffer();
   } catch {
@@ -53,11 +32,15 @@ async function normalizeLogo(file: File) {
   }
 }
 
-export async function uploadAcademyLogo(file: File) {
-  const body = await normalizeLogo(file);
+export function uploadAcademyLogo(file: File) {
+  return uploadImage(file, 'academy-logos');
+}
+
+export async function uploadImage(file: File, folder: 'academy-logos' | 'course-covers') {
+  const body = await normalizeLogo(file, folder === 'course-covers');
   const { client, bucket } = logoStorage();
   const filename = `${randomUUID()}.webp`;
-  const key = `academy-logos/${filename}`;
+  const key = `${folder}/${filename}`;
 
   try {
     await client.send(new PutObjectCommand({
@@ -68,7 +51,7 @@ export async function uploadAcademyLogo(file: File) {
     throw new AcademyLogoStorageError('Could not store the logo. Check the storage connection and try again.', { cause: error });
   }
 
-  return { key, url: `/api/academy-logos/${filename}` };
+  return { key, filename, url: `/api/${folder}/${filename}` };
 }
 
 export async function removeAcademyLogo(key: string) {
@@ -80,9 +63,12 @@ export async function removeAcademyLogo(key: string) {
   }
 }
 
-export async function readAcademyLogo(filename: string) {
+export async function readImage(filename: string, folder: 'academy-logos' | 'course-covers' = 'academy-logos') {
   const { client, bucket } = logoStorage();
   return client.send(new GetObjectCommand({
-    Bucket: bucket, Key: `academy-logos/${filename}`,
+    Bucket: bucket, Key: `${folder}/${filename}`,
   }), { abortSignal: AbortSignal.timeout(8000) });
 }
+
+export const readAcademyLogo = readImage;
+export const removeImage = removeAcademyLogo;

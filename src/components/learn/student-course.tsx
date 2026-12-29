@@ -82,7 +82,11 @@ export function StudentCourse({ academy, courseId, lessonId }: CourseProps) {
             <div className="lesson-text">{lesson.content.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
             {lesson.materials.length > 0 && <section className="lesson-materials" aria-label="Lesson materials">
               <h3>Materials</h3>
-              {lesson.materials.map((material) => (
+              {lesson.materials.map((material) => material.kind === 'PDF' ? (
+                <a key={material.id} className="material-link" download href={'/api/lesson-pdfs/' + material.id}>
+                  <Icon name="file" size={18} /><span>{material.title}</span><small>Download PDF</small>
+                </a>
+              ) : (
                 <button className="material-link" key={material.id} onClick={() => setPreview(material)}>
                   <Icon name="file" size={18} /><span>{material.title}</span><Icon name="chevron" size={16} />
                 </button>

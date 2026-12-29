@@ -1,42 +1,20 @@
-import { expect, test, type Page } from '@playwright/test';
-import { PrismaClient, type AcademyRole } from '@prisma/client';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { expect, type Page } from '@playwright/test';
+import { hashPassword, digestInviteCode } from '../src/server/auth/secrets';
+import type { AcademyRole } from '@prisma/client';
+import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { digestInviteCode, hashPassword } from '../src/server/auth/secrets';
+import { db, email, ipKey, issuer, password, signIn, slug, test } from './academy.fixture';
 
-if (existsSync('.env')) process.loadEnvFile();
-const db = new PrismaClient();
-const password = randomBytes(24).toString('hex');
-const slug = 'test-' + randomUUID();
-const email = slug + '@example.invalid';
-const issuer = 'sa-' + email;
-const ip = '2001:db8::' + randomBytes(2).readUInt16BE().toString(16);
-const ipKey = 'ip:' + digestInviteCode(new URL('http://[' + ip + ']').hostname);
-let tenantId: string;
 let createdById: string;
 
-test.use({ extraHTTPHeaders: { 'x-test-ip': ip } });
-
 test.beforeEach(async () => {
-  tenantId = (await db.tenant.create({ data: { name: slug, slug } })).id;
   createdById = (await db.user.create({
     data: { email: issuer, fullName: 'Test issuer', role: 'SUPER_ADMIN', passwordHash: await hashPassword(password) },
   })).id;
 });
 
-test.afterEach(async () => {
-  const invites = await db.inviteCode.findMany({ where: { tenantId }, select: { id: true } });
-  await db.verificationLimit.deleteMany({ where: { key: { in: [ipKey, ...invites.map(i => 'invite:' + i.id)] } } });
-  await db.inviteCode.deleteMany({ where: { tenantId } });
-  await db.academyMembership.deleteMany({ where: { tenantId } });
-  await db.user.deleteMany({ where: { email: { endsWith: email } } });
-  await db.tenant.delete({ where: { id: tenantId } });
-});
-
-test.afterAll(async () => db.$disconnect());
-
-async function invitation(role: AcademyRole, recipientUserId?: string) {
+async function invitation(tenantId: string, role: AcademyRole, recipientUserId?: string) {
   const code = randomBytes(24).toString('base64url');
   const invite = await db.inviteCode.create({
     data: { tenantId, createdById, role, recipientUserId, codeHash: digestInviteCode(code),
@@ -53,27 +31,131 @@ async function message(recipient = email) {
   return content;
 }
 
-async function signIn(page: Page, address: string) {
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(address);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/(account|academies)$/);
-}
-
 async function setPassword(page: Page, button: string) {
   await page.getByLabel('Full name').fill('Test recipient');
   if (button === 'Set password and accept') await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.locator('input[name=password]').fill(password);
   await page.getByRole('button', { name: button }).click();
 }
 
+for (const role of ['ADMIN', 'STUDENT', 'INSTRUCTOR'] as const) {
+  test('Academy Admin resends and revokes a ' + role + ' invitation', async ({ tenantId, page, browser }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const admin = await db.user.create({
+      data: {
+        email: 'admin-' + email, fullName: 'Test Admin', role: 'ADMIN', tenantId,
+        passwordHash: await hashPassword(password),
+        memberships: { create: { tenantId, role: 'ADMIN' } },
+      },
+    });
+    await signIn(page, admin.email);
+    const label = role === 'ADMIN' ? 'Admin' : role === 'INSTRUCTOR' ? 'Instructor' : 'Student';
+    await page.getByRole('link', { name: label + 's' }).first().click();
+    await page.getByRole('button', { name: 'Add ' + label }).click();
+    await page.getByLabel(label + ' email').fill(admin.email);
+    await page.getByRole('button', { name: 'Invite ' + label }).click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toContainText('already belongs');
+    const errorToast = page.getByRole('dialog').getByRole('alert');
+    expect((await errorToast.boundingBox())!.y).toBeGreaterThan(700);
+    await expect(page.getByRole('button', { name: 'Dismiss notification' })).toHaveText('Dismiss');
+    await page.getByRole('button', { name: 'Dismiss notification' }).click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveCount(0);
+    await page.getByLabel(label + ' email').fill(email);
+    await page.getByRole('button', { name: 'Invite ' + label }).click();
+    const original = await message();
+    await expect(page.getByRole('status').filter({ hasText: 'Invitation sent' })).toHaveText('Invitation sent to ' + email + '.');
+    await page.getByRole('button', { name: 'Dismiss notification' }).click();
+    const resend = page.getByRole('button', { name: 'Resend invitation to ' + email });
+    await resend.click();
+    expect(await message()).toBe(original);
+    await expect(page.getByText('Invitation resent to ' + email + '.')).toBeVisible();
+
+    const invite = await db.inviteCode.findFirstOrThrow({ where: { tenantId, role } });
+    await db.inviteCode.update({ where: { id: invite.id }, data: { expiresAt: new Date(0) } });
+    await page.reload();
+    await expect(page.getByRole('cell', { name: 'Expired' })).toBeVisible();
+    await resend.click();
+    const replacement = await message();
+    expect(replacement).not.toBe(original);
+    await expect(page.getByRole('cell', { name: 'Pending' })).toBeVisible();
+    expect(await db.inviteCode.count({ where: { tenantId, role, revokedAt: null } })).toBe(1);
+
+    const revoke = page.getByRole('button', { name: 'Revoke invitation to ' + email });
+    const dialog = page.getByRole('dialog', { name: 'Revoke invitation?' });
+    await revoke.click();
+    await expect(dialog).toContainText(email);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(revoke).toBeVisible();
+    await revoke.click();
+    await dialog.getByRole('button', { name: 'Revoke invitation' }).click();
+    await expect(page.getByText('Invitation to ' + email + ' revoked.')).toBeVisible();
+    await expect(revoke).toHaveCount(0);
+    expect(await db.inviteCode.count({ where: { tenantId, role, revokedAt: null } })).toBe(0);
+
+    const recipient = await browser.newPage();
+    await recipient.goto(replacement.match(/href="([^"]+)"/)![1]);
+    await expect(recipient.getByText('This invitation is unavailable.', { exact: false })).toBeVisible();
+    await recipient.close();
+  });
+
+}
+
 for (const role of ['STUDENT', 'INSTRUCTOR'] as const) {
-  test('Pending account joins as ' + role + ' after email verification', async ({ page }) => {
+  test('Bulk invitations for ' + role, async ({ tenantId, page }) => {
+    const admin = await db.user.create({ data: {
+      email: 'admin-' + email, fullName: 'Admin', role: 'ADMIN', tenantId,
+      passwordHash: await hashPassword(password),
+      memberships: { create: { tenantId, role: 'ADMIN' } },
+    } });
+    await signIn(page, admin.email);
+    await page.getByRole('link', { name: role === 'INSTRUCTOR' ? 'Instructors' : 'Students' }).first().click();
+    await page.getByRole('button', { name: 'Bulk add' }).click();
+    const file = {
+      name: 'members.csv', mimeType: 'text/csv',
+      buffer: Buffer.from(['email', email, email.toUpperCase(), 'invalid', admin.email].join('\r\n')),
+    };
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('CSV file').setInputFiles(file);
+    await expect(dialog).toContainText('Duplicate in file');
+    await dialog.getByRole('button', { name: 'Send invitations' }).click();
+    await expect(dialog).toContainText('Already a member');
+    await expect(dialog).toContainText('Invalid email');
+    await message();
+    const invite = await db.inviteCode.findFirstOrThrow({ where: { tenantId, role } });
+    await dialog.getByLabel('CSV file').setInputFiles(file);
+    await dialog.getByRole('button', { name: 'Send invitations' }).click();
+    await expect(dialog).toContainText('Already invited');
+    expect(await db.inviteCode.findMany({ where: { tenantId, role } })).toEqual([invite]);
+  });
+
+  test('Email invitation creates a ' + role + ' account without a verification code', async ({ tenantId, page }) => {
+    const user = await db.user.create({ data: { email, fullName: email, role, tenantId } });
+    const invite = await invitation(tenantId, role, user.id);
+    await page.goto(invite.url);
+    const address = page.getByLabel('Email');
+    await expect(address).toHaveValue(email);
+    await expect(address).not.toBeEditable();
+    await expect(page.getByLabel(/six-digit|Invite code/)).toHaveCount(0);
+    await page.getByLabel('Full name').fill('Test recipient');
+    await page.locator('input[name=password]').fill(password);
+    await address.evaluate(input => { (input as HTMLInputElement).value = 'other@example.invalid'; });
+    await page.getByRole('button', { name: 'Set password and join' }).click();
+    await expect(page.locator('p[role=alert]')).toContainText('invalid for this email');
+    await page.reload();
+    await setPassword(page, 'Set password and join');
+    await expect(page).toHaveURL(/login\?created=1/);
+    expect(await db.academyMembership.findFirst({ where: { tenantId, userId: user.id } })).toMatchObject({ role });
+    expect(await db.invitationVerification.count({ where: { inviteId: invite.id } })).toBe(0);
+    await page.goto(invite.url);
+    await expect(page.getByText('This invitation is unavailable.', { exact: false })).toBeVisible();
+  });
+
+  test('Pending account joins as ' + role + ' after email verification', async ({ tenantId, page }) => {
     const user = await db.user.create({ data: { email, fullName: email, role: 'ADMIN', tenantId } });
-    const expired = await invitation('ADMIN', user.id);
+    const expired = await invitation(tenantId, 'ADMIN', user.id);
     await db.inviteCode.update({ where: { id: expired.id }, data: { expiresAt: new Date(0) } });
-    const invite = await invitation(role);
+    const invite = await invitation(tenantId, role);
     await page.goto(invite.url);
     await expect(page.locator('input[type=password]')).toHaveCount(0);
     await page.getByLabel('Email').fill(email);
@@ -90,11 +172,11 @@ for (const role of ['STUDENT', 'INSTRUCTOR'] as const) {
   });
 }
 
-test('Existing member cannot receive or accept an Admin invitation', async ({ page, browser }) => {
+test('Existing member cannot receive or accept an Admin invitation', async ({ tenantId, page, browser }) => {
   const user = await db.user.create({ data: {
     email, fullName: email, role: 'STUDENT', tenantId, passwordHash: await hashPassword(password),
   } });
-  const invite = await invitation('ADMIN', user.id);
+  const invite = await invitation(tenantId, 'ADMIN', user.id);
   await db.academyMembership.create({ data: { tenantId, userId: user.id, role: 'STUDENT' } });
   await signIn(page, email);
   await page.goto(invite.url);
@@ -114,11 +196,11 @@ test('Existing member cannot receive or accept an Admin invitation', async ({ pa
 });
 
 for (const decision of ['approved', 'declined'] as const) {
-  test('An expired Admin invitation request is ' + decision, async ({ page, browser }) => {
+  test('An expired Admin invitation request is ' + decision, async ({ tenantId, page, browser }) => {
     const user = await db.user.create({ data: { email, fullName: email, tenantId, role: 'ADMIN' } });
-    const invite = await invitation('ADMIN', user.id);
+    const invite = await invitation(tenantId, 'ADMIN', user.id);
     await page.goto(invite.url);
-    await expect(page.getByLabel('Password')).toBeVisible();
+    await expect(page.locator('input[name=password]')).toBeVisible();
     await db.inviteCode.update({ where: { id: invite.id }, data: { expiresAt: new Date(0) } });
     await setPassword(page, 'Set password and accept');
     await expect(page.getByRole('heading', { name: 'Admin invitation expired' })).toBeVisible();
@@ -159,8 +241,8 @@ for (const decision of ['approved', 'declined'] as const) {
   });
 }
 
-test('Verification sends are limited per invitation and per IP', async ({ page }) => {
-  const invite = await invitation('STUDENT');
+test('Verification sends are limited per invitation and per IP', async ({ tenantId, page }) => {
+  const invite = await invitation(tenantId, 'STUDENT');
   await page.goto(invite.url);
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Verify email' }).click();

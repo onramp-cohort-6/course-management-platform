@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { toast } from '~/components/ui/toaster';
 import { Button } from '~/components/ui/button';
 import { courseLessons, type AcademyId, type Course, type Lesson, type Material, type Module } from '~/modules/academy/demo-data';
 import { useUpdateCourse } from '~/modules/academy/demo-provider';
+import { ContentFields } from './content-fields';
 import { Modal } from './academy-ui';
 import { Icon } from './icon';
 
@@ -12,7 +14,6 @@ type EditorDialog = { kind: 'module' } | { kind: 'lesson'; moduleId: string };
 export function CourseEditor({ academyId, course }: { academyId: AcademyId; course: Course }) {
   const updateCourse = useUpdateCourse(academyId, course.id);
   const [dialog, setDialog] = useState<EditorDialog>();
-  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
@@ -25,7 +26,7 @@ export function CourseEditor({ academyId, course }: { academyId: AcademyId; cour
     if (publish && !courseLessons(course).length) return setError('Add at least one lesson before publishing.');
     updateCourse((current) => ({ ...current, title, description: String(data.get('description')).trim(), status: publish ? 'published' : current.status }));
     setError('');
-    setNotice(publish ? `Course published. Students can join with ${course.code}.` : 'Course details saved.');
+    toast.success(publish ? `Course published. Students can join with ${course.code}.` : 'Course details saved.');
   }
 
   function addContent(event: FormEvent<HTMLFormElement>) {
@@ -37,13 +38,13 @@ export function CourseEditor({ academyId, course }: { academyId: AcademyId; cour
     const id = crypto.randomUUID();
     if (dialog.kind === 'module') {
       updateCourse((current) => ({ ...current, modules: [...current.modules, { id, title, lessons: [] }] }));
-      setNotice('Module added.');
+      toast.success('Module added.');
     } else {
       const body = String(data.get('body')).trim();
       if (!body) return;
       const lesson: Lesson = { id, title, body, minutes: Number(data.get('minutes')), materials: [] };
       updateCourse((current) => ({ ...current, modules: current.modules.map((module) => module.id === dialog.moduleId ? { ...module, lessons: [...module.lessons, lesson] } : module) }));
-      setNotice('Lesson added.');
+      toast.success('Lesson added.');
     }
     setError('');
     setDialog(undefined);
@@ -59,15 +60,16 @@ export function CourseEditor({ academyId, course }: { academyId: AcademyId; cour
       return { ...module, lessons: module.lessons.map((lesson) => lesson.id === lessonId ? { ...lesson, materials: [...lesson.materials, material] } : lesson) };
     }) }));
     setError('');
-    setNotice(`${file.name} attached for this demo.`);
+    toast.success(`${file.name} attached for this demo.`);
   }
 
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(course.code);
       setCopied(true);
+      toast.success('Course code copied.');
     } catch {
-      setNotice(`Select and copy this course code: ${course.code}`);
+      toast.info(`Select and copy this course code: ${course.code}`);
     }
   }
 
@@ -94,15 +96,10 @@ export function CourseEditor({ academyId, course }: { academyId: AcademyId; cour
         <div className="join-code"><span>Course code</span><div><code>{course.code}</code><Button variant="ghost" size="icon" aria-label={copied ? 'Course code copied' : 'Copy course code'} onClick={copyCode}><Icon name={copied ? 'check' : 'copy'} size={16} /></Button></div></div>
         {course.status === 'draft' && <Button form="course-details" type="submit" name="intent" value="publish">Publish course<Icon name="arrow" size={16} /></Button>}
         {error && <p className="field-error" role="alert">{error}</p>}
-        {notice && <p className="feedback-success" role="status">{notice}</p>}
       </aside>
       {dialog && <Modal title={dialog.kind === 'module' ? 'Add module' : 'Add lesson'} onClose={() => setDialog(undefined)}>
         <form className="modal-body form-stack" onSubmit={addContent}>
-          <label className="field-label">{dialog.kind === 'module' ? 'Module title' : 'Lesson title'}<input className="field" required name="title" maxLength={90} pattern=".*\S.*" /></label>
-          {dialog.kind === 'lesson' && <>
-            <label className="field-label">Duration in minutes<input className="field" name="minutes" type="number" min={1} max={240} defaultValue={10} required /></label>
-            <label className="field-label">Lesson text<textarea className="field" name="body" rows={5} maxLength={5000} required /></label>
-          </>}
+          <ContentFields kind={dialog.kind} />
           <div className="form-actions"><Button variant="outline" type="button" onClick={() => setDialog(undefined)}>Cancel</Button><Button>{dialog.kind === 'module' ? 'Add module' : 'Add lesson'}</Button></div>
         </form>
       </Modal>}

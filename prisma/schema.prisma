@@ -144,6 +144,7 @@ model Course {
   instructorId String?
   instructor   User?        @relation(fields: [instructorId], references: [id], onDelete: SetNull)
   courseCode   String
+  coverFile    String?
   title        String
   description  String?
   category     String?

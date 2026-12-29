@@ -51,7 +51,7 @@ test.afterAll(async () => db.$disconnect());
 test('Student joins a course by code and tracks progress', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/account$/);
   await page.getByRole('link', { name: 'Open my courses' }).click();
@@ -95,6 +95,25 @@ test('Student joins a course by code and tracks progress', async ({ page }) => {
   await join('TEST101');
   await expect(page.getByRole('heading', { level: 1, name: 'Test Course' })).toBeVisible();
   expect(await db.enrollment.count({ where: { student: { email } } })).toBe(1);
+
+  await page.getByRole('button', { name: 'Account' }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  const scope = await db.enrollment.findFirstOrThrow({
+    where: { student: { email } }, select: { studentId: true, courseId: true },
+  });
+  const cancelled = await db.enrollment.update({
+    where: { studentId_courseId: scope },
+    data: { status: 'CANCELLED', cancelledAt: new Date() },
+  });
+  await page.getByRole('link', { name: 'Open my courses' }).click();
+  await expect(page).toHaveURL(new RegExp(`/learn/${slug}$`));
+  await page.reload();
+  await expect(page.getByText('Your course library is empty')).toBeVisible();
+  await join('test101');
+  await expect(page.locator('#join-error')).toContainText('Contact an academy admin');
+  expect(await db.enrollment.findFirstOrThrow({ where: { student: { email } } })).toEqual(cancelled);
+  await page.goto(`/learn/${slug}/${cancelled.courseId}`);
+  await expect(page.getByText('This course is unavailable')).toBeVisible();
 
   // Another academy's course and workspace stay unavailable.
   await page.goto(`/learn/${slug}/${otherCourseId}`);

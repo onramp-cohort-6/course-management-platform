@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { toast } from '~/components/ui/toaster';
 import { Button } from '~/components/ui/button';
 import { academiesPath, academyUrl } from '~/modules/super-admin/routes';
 import { logoFileError, logoMimeTypes } from '~/modules/tenants/academy-logo';
@@ -27,6 +28,7 @@ export function AcademyForm() {
   const create = useMutation(trpc.tenants.create.mutationOptions({
     gcTime: 0,
     onSuccess({ slug }) {
+      toast.success('Academy created.');
       void queryClient.invalidateQueries({ queryKey: trpc.tenants.bySlug.queryKey({ slug }) });
       void queryClient.invalidateQueries({ queryKey: trpc.tenants.list.queryKey() });
     },

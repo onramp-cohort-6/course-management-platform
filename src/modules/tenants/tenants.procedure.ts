@@ -6,7 +6,8 @@ import {
   declineAdminRecoveryInputSchema, createTenantRequestSchema, createTenantOutputSchema, invitationDeliverySchema, inviteAdminInputSchema,
   inviteAdminOutputSchema, listTenantsOutputSchema, resendAdminInvitationInputSchema, tenantBySlugInputSchema, tenantSchema,
 } from './tenants.dto';
-import { declineAdminRecovery, ExistingMemberError, createTenant, findTenantBySlug, inviteAdmin, listTenants, PlatformAccountInvitationError, resendAdminInvitation } from './tenants.service';
+import { createTenant, findTenantBySlug, listTenants } from './tenants.service';
+import { declineAdminRecovery, ExistingMemberError, inviteAdmin, PlatformAccountInvitationError, resendAdminInvitation } from '../invitations/invitations.service';
 
 const superAdminProcedure = roleProtectedProcedure(['SUPER_ADMIN']);
 
