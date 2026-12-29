@@ -1,7 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { studentProcedure } from '~/server/api/trpc';
 import { completeLessonInputSchema, courseInputSchema, joinCourseInputSchema } from './learning.dto';
-import { completeLesson, CourseUnavailableError, getCourse, joinCourse, listLibrary } from './learning.service';
+import { completeLesson, CourseUnavailableError, EnrollmentCancelledError, getCourse, joinCourse, listLibrary } from './learning.service';
 
 const unavailable = () => new TRPCError({
   code: 'NOT_FOUND',
@@ -17,6 +17,12 @@ export const joinCourseProcedure = studentProcedure
     try {
       return await joinCourse(ctx.tenantId, ctx.account.id, input.code);
     } catch (error) {
+      if (error instanceof EnrollmentCancelledError) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Your enrollment was cancelled. Contact an academy admin to restore access.',
+        });
+      }
       if (error instanceof CourseUnavailableError) throw unavailable();
       throw error;
     }

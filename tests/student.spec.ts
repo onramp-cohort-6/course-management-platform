@@ -98,7 +98,22 @@ test('Student joins a course by code and tracks progress', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Account' }).click();
   await expect(page).toHaveURL(/\/account$/);
+  const scope = await db.enrollment.findFirstOrThrow({
+    where: { student: { email } }, select: { studentId: true, courseId: true },
+  });
+  const cancelled = await db.enrollment.update({
+    where: { studentId_courseId: scope },
+    data: { status: 'CANCELLED', cancelledAt: new Date() },
+  });
   await page.getByRole('link', { name: 'Open my courses' }).click();
+  await expect(page).toHaveURL(new RegExp(`/learn/${slug}$`));
+  await page.reload();
+  await expect(page.getByText('Your course library is empty')).toBeVisible();
+  await join('test101');
+  await expect(page.locator('#join-error')).toContainText('Contact an academy admin');
+  expect(await db.enrollment.findFirstOrThrow({ where: { student: { email } } })).toEqual(cancelled);
+  await page.goto(`/learn/${slug}/${cancelled.courseId}`);
+  await expect(page.getByText('This course is unavailable')).toBeVisible();
 
   // Another academy's course and workspace stay unavailable.
   await page.goto(`/learn/${slug}/${otherCourseId}`);
