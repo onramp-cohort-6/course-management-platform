@@ -5,7 +5,7 @@ import { academiesPath } from '~/modules/super-admin/routes';
 import { useParams, useRouter } from 'next/navigation';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '~/components/ui/button';
-import { academies, isAcademyId, isMode, workspaceUrl, type AcademyId, type Mode } from '~/modules/academy/demo-data';
+import { academies, isAcademyId, isMode, workspaceUrl, type AcademyId, type CourseTone, type Mode } from '~/modules/academy/demo-data';
 import { useDemo } from '~/modules/academy/demo-provider';
 import { Modal } from './academy-ui';
 import { Icon } from './icon';
@@ -22,29 +22,58 @@ export function Workspace({ academyId, mode, profile, children }: WorkspaceProps
   const { academies: state } = useDemo();
   const [showDemo, setShowDemo] = useState(false);
   const academy = academies[academyId];
-  const home = workspaceUrl(academyId, mode);
   const instructor = mode === 'teach';
   const demoRole = instructor ? 'Instructor' : 'Student';
   const name = profile?.fullName ?? (instructor ? academy.instructor : academy.student);
-  const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase();
-  const label = instructor ? 'Teaching courses' : 'My courses';
   const { courses, enrollments } = state[academyId];
   const visibleCourses = instructor ? courses : courses.filter((course) => course.status === 'published' && Object.hasOwn(enrollments, course.id));
   const activeCourse = visibleCourses.find((course) => course.id === courseId);
 
   return (
+    <WorkspaceFrame academyId={academyId} academyName={academy.name} instructor={instructor} name={name}
+      roleLabel={profile?.roleLabel ?? demoRole} courses={visibleCourses} courseId={courseId}
+      courseUrl={(id) => workspaceUrl(academyId, mode, id)} actions={
+        <Button variant="outline" className="demo-trigger" onClick={() => setShowDemo(true)}>
+          <Icon name="sliders" size={16} />Demo <span className="demo-role">{demoRole}</span><Icon name="down" size={14} />
+        </Button>
+      }>
+      {children}
+      {showDemo && <DemoSwitcher academyId={academyId} mode={mode} courseId={activeCourse?.id} onClose={() => setShowDemo(false)} />}
+    </WorkspaceFrame>
+  );
+}
+
+export function WorkspaceFrame({ academyId, academyName, instructor, name, roleLabel, courses, courseId, courseUrl, accountUrl = '/account', actions, children }: {
+  academyId?: string;
+  academyName: string;
+  instructor: boolean;
+  name: string;
+  roleLabel: string;
+  courses: { id: string; title: string; tone: CourseTone }[];
+  courseId?: string;
+  courseUrl: (id?: string) => string;
+  accountUrl?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const home = courseUrl();
+  const label = instructor ? 'Teaching courses' : 'My courses';
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase();
+  const activeCourse = courses.find((course) => course.id === courseId);
+
+  return (
     <div className="academy-shell" data-academy={academyId}>
       <a className="skip-link" href="#academy-content">Skip to content</a>
       <aside className="workspace-sidebar">
-        <Link href={home} className="brand-link"><Brand academyId={academyId} /></Link>
+        <Link href={home} className="brand-link"><Brand name={academyName} /></Link>
         <nav aria-label="Workspace">
           <Link href={home} className="workspace-nav-link" aria-current={courseId ? undefined : 'page'}>
             <Icon name={instructor ? 'layers' : 'book'} size={19} />{label}
           </Link>
-          {visibleCourses.length > 0 && <div className="sidebar-courses">
+          {courses.length > 0 && <div className="sidebar-courses">
             <h2>{instructor ? 'Course editor' : 'Your courses'}</h2>
-            {visibleCourses.map((course) => (
-              <Link key={course.id} href={workspaceUrl(academyId, mode, course.id)} aria-current={courseId === course.id ? 'page' : undefined}>
+            {courses.map((course) => (
+              <Link key={course.id} href={courseUrl(course.id)} aria-current={courseId === course.id ? 'page' : undefined}>
                 <span className={`course-dot tone-${course.tone}`} />{course.title}
               </Link>
             ))}
@@ -52,32 +81,29 @@ export function Workspace({ academyId, mode, profile, children }: WorkspaceProps
         </nav>
         <div className="workspace-profile">
           <span aria-hidden="true" className="avatar">{initials}</span>
-          <span><strong>{name}</strong><small>{profile?.roleLabel ?? demoRole}</small></span>
+          <span><strong>{name}</strong><small>{roleLabel}</small></span>
         </div>
       </aside>
       <div className="workspace-body">
         <header className="workspace-topbar">
-          <Link href={home} className="brand-link mobile-brand"><Brand academyId={academyId} /></Link>
+          <Link href={home} className="brand-link mobile-brand"><Brand name={academyName} /></Link>
           <nav className="breadcrumbs" aria-label="Breadcrumb">
             <Link href={home}>{label}</Link>
             {activeCourse && <><Icon name="chevron" size={14} /><span aria-current="page">{activeCourse.title}</span></>}
           </nav>
           <div className="flex shrink-0 items-center gap-2">
-            <Button asChild variant="ghost"><Link href="/account" prefetch={false}>Account</Link></Button>
-            <Button variant="outline" className="demo-trigger" onClick={() => setShowDemo(true)}>
-              <Icon name="sliders" size={16} />Demo <span className="demo-role">{demoRole}</span><Icon name="down" size={14} />
-            </Button>
+            <Button asChild variant="ghost"><Link href={accountUrl} prefetch={false}>Account</Link></Button>
+            {actions}
           </div>
         </header>
         <main id="academy-content" className="workspace-content" tabIndex={-1}>{children}</main>
       </div>
-      {showDemo && <DemoSwitcher academyId={academyId} mode={mode} courseId={activeCourse?.id} onClose={() => setShowDemo(false)} />}
     </div>
   );
 }
 
-function Brand({ academyId }: { academyId: AcademyId }) {
-  return <><span className="brand-mark"><Icon name="academy" size={22} /></span><strong>{academies[academyId].name}</strong></>;
+function Brand({ name }: { name: string }) {
+  return <><span className="brand-mark"><Icon name="academy" size={22} /></span><strong>{name}</strong></>;
 }
 
 function DemoSwitcher({ academyId, mode, courseId, onClose }: { academyId: AcademyId; mode: Mode; courseId?: string; onClose: () => void }) {

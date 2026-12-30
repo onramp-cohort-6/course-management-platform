@@ -269,7 +269,7 @@ export const accountAcademies = cache(async (userId: string) => {
 export function findAcademyMembership(userId: string, slug: string) {
   return prismaDb.academyMembership.findFirst({
     where: { userId, tenant: { slug } },
-    select: { role: true },
+    select: { role: true, tenant: { select: { id: true, slug: true, name: true } } },
   });
 }
 

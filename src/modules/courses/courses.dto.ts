@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { courseTitleSchema, courseDescriptionSchema } from './course-fields';
 import { moduleSchema } from '../course-content/course-content.dto';
 import { courseMemberSchema, courseStatusSchema } from '../academy/course-types';
 
@@ -7,9 +8,9 @@ export const courseForm = z.instanceof(FormData).transform(form => Object.fromEn
 const fieldsSchema = z.object({
   cover: z.instanceof(File).optional(),
   removeCover: z.literal('on').optional(),
-  title: z.string().trim().min(1, 'Enter a course title.').max(200),
+  title: courseTitleSchema,
   category: z.string().trim().max(80).optional(),
-  description: z.string().trim().max(4000).optional(),
+  description: courseDescriptionSchema.optional(),
 });
 
 export const editCourseSchema = fieldsSchema.extend({ courseId: z.string().min(1) });
