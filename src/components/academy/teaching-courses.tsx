@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Button } from '~/components/ui/button';
+import { COURSE_TITLE_MAX, COURSE_DESCRIPTION_MAX } from '~/modules/courses/course-fields';
 import { courseLessons, workspaceUrl, type AcademyId, type Course, type CourseTone } from '~/modules/academy/demo-data';
 import { useAcademy } from '~/modules/academy/demo-provider';
 import { CourseStatusPill, EmptyState, Modal, type CourseStatus } from './academy-ui';
-import type { CourseDetails } from '~/modules/courses/courses.dto';
+import type { CourseDetails } from '~/modules/instructor-courses/instructor-courses.dto';
 import { Icon } from './icon';
 
 type CourseRow = { id: string; title: string; tone: CourseTone; status: CourseStatus; moduleCount: number; lessonCount: number };
@@ -81,8 +82,8 @@ export function TeachingCourseList({ courses, courseUrl, createDraft }: {
       </div> : <EmptyState icon="book" title="No courses yet"><Button onClick={() => setCreating(true)}>New course</Button></EmptyState>}
       {creating && <Modal title="New course" onClose={close}>
         <form className="modal-body form-stack" onSubmit={create}>
-          <label className="field-label">Course title<input className="field" name="title" required maxLength={90} pattern=".*\S.*" /></label>
-          <label className="field-label">Description<textarea className="field" name="description" rows={3} maxLength={360} /></label>
+          <label className="field-label">Course title<input className="field" name="title" required maxLength={COURSE_TITLE_MAX} pattern=".*\S.*" /></label>
+          <label className="field-label">Description<textarea className="field" name="description" rows={3} maxLength={COURSE_DESCRIPTION_MAX} /></label>
           {error && <p className="field-error" role="alert">{error}</p>}
           <div className="form-actions"><Button type="button" variant="outline" onClick={close} disabled={pending}>Cancel</Button><Button disabled={pending}>{pending ? 'Creating draft…' : 'Create draft'}</Button></div>
         </form>

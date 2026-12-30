@@ -1,126 +1,210 @@
-import { randomBytes } from 'node:crypto';
+import 'server-only';
 import { TRPCError } from '@trpc/server';
+import { uploadImage, removeImage, InvalidAcademyLogoError } from '~/server/storage/academy-logos';
 import { prismaDb } from 'prisma/prismaDb';
-import { findAcademyMembership } from '~/server/auth/accounts';
-import type { CourseDetails, LessonDetails } from './courses.dto';
+import { randomBytes } from 'node:crypto';
+import { listAvailableStudents } from '../enrollments/enrollments.service';
+import type { DraftInput, EditCourseInput, AssignmentInput, CourseRow } from './courses.dto';
 
-type CourseOwner = { tenantId: string; instructorId: string };
-
-export async function findTeachingAcademy(userId: string, slug: string) {
-  const membership = await findAcademyMembership(userId, slug);
-  return membership?.role === 'INSTRUCTOR' ? membership.tenant : null;
-}
-
-export async function listTeachingCourses(owner: CourseOwner) {
-  const courses = await prismaDb.course.findMany({
-    where: owner,
-    orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }, { id: 'asc' }],
-    select: {
-      id: true,
-      title: true,
-      status: true,
-      modules: { select: { _count: { select: { lessons: true } } } },
-    },
+async function listInstructors(tenantId: string) {
+  const instructors = await prismaDb.academyMembership.findMany({
+    where: { tenantId, role: 'INSTRUCTOR' },
+    orderBy: { user: { fullName: 'asc' } },
+    select: { user: { select: { id: true, fullName: true, email: true } } },
   });
-  return courses.map(({ modules, ...course }) => ({
-    ...course,
-    moduleCount: modules.length,
-    lessonCount: modules.reduce((count, module) => count + module._count.lessons, 0),
-  }));
+  return instructors.map(member => member.user);
 }
 
-export function getTeachingCourse(owner: CourseOwner, id: string) {
-  return prismaDb.course.findUniqueOrThrow({
-    where: { id, ...owner },
+export function getCourseCompletions(tenantId: string) {
+  // Progress is unique per student and lesson. Only return aggregate counts to the app.
+  return prismaDb.$queryRaw<{ courseId: string; completed: number }[]>`
+    WITH lessons AS (
+      SELECT m."courseId", l.id, count(*) OVER (PARTITION BY m."courseId") AS total
+      FROM "Course" c
+      JOIN "Module" m ON m."courseId" = c.id
+      JOIN "Lesson" l ON l."moduleId" = m.id
+      WHERE c."tenantId" = ${tenantId} AND l.status = 'PUBLISHED'
+    )
+    SELECT "courseId", count(*)::int AS completed FROM (
+      SELECT l."courseId", p."studentId"
+      FROM lessons l
+      JOIN "LessonProgress" p ON p."lessonId" = l.id
+      JOIN "Enrollment" e ON e."courseId" = l."courseId" AND e."studentId" = p."studentId"
+      WHERE e.status = 'ACTIVE'
+      GROUP BY l."courseId", p."studentId", l.total
+      HAVING count(*) = l.total
+    ) finished GROUP BY "courseId"
+  `;
+}
+
+export async function getCourseDirectory(tenantId: string) {
+  const [instructors, courses, completions] = await Promise.all([
+    listInstructors(tenantId),
+    prismaDb.course.findMany({
+      where: { tenantId },
+      orderBy: [{ title: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true, title: true, status: true, instructorId: true, coverFile: true,
+        instructor: { select: { fullName: true, email: true } },
+        _count: { select: { enrollments: { where: { status: 'ACTIVE' } } } },
+      },
+    }),
+    getCourseCompletions(tenantId),
+  ]);
+  const completed = new Map(completions.map(row => [row.courseId, row.completed]));
+  const rows: CourseRow[] = courses.map(({ _count, ...course }) => ({
+    ...course, enrolled: _count.enrollments, completed: completed.get(course.id) ?? 0,
+  }));
+  return { instructors, courses: rows };
+}
+
+export async function getCourseDetails(tenantId: string, courseId: string) {
+  const course = await prismaDb.course.findFirst({
+    where: { id: courseId, tenantId },
     select: {
-      id: true,
-      title: true,
-      description: true,
-      courseCode: true,
-      status: true,
+      title: true, category: true, description: true, coverFile: true, status: true, instructorId: true, courseCode: true,
       modules: {
         orderBy: { position: 'asc' },
         select: {
-          id: true,
-          title: true,
+          id: true, title: true,
           lessons: {
             orderBy: { position: 'asc' },
-            select: { id: true, title: true, content: true, minutes: true },
+            select: { id: true, title: true, minutes: true, content: true, status: true,
+              _count: { select: { progress: true, materials: true } },
+              materials: {
+                where: { kind: 'PDF', storageKey: { startsWith: 'lesson-pdfs/' } },
+                orderBy: { createdAt: 'asc' }, select: { id: true, title: true },
+              },
+            },
           },
         },
       },
+      enrollments: {
+        orderBy: [{ student: { fullName: 'asc' } }, { studentId: 'asc' }],
+        select: { status: true, student: { select: { id: true, fullName: true, email: true } } },
+      },
     },
   });
+  if (!course) return null;
+
+  const published = course.status === 'PUBLISHED';
+  const lessonIds = course.modules.flatMap(module =>
+    module.lessons.filter(lesson => lesson.status === 'PUBLISHED').map(lesson => lesson.id));
+  const [instructors, available, progress] = await Promise.all([
+    listInstructors(tenantId),
+    published ? listAvailableStudents(tenantId, courseId) : [],
+    lessonIds.length && course.enrollments.length ? prismaDb.lessonProgress.groupBy({
+      by: ['studentId'], where: { lessonId: { in: lessonIds } }, _count: true,
+    }) : [],
+  ]);
+  const ready = Boolean(course.instructorId) && lessonIds.length > 0;
+  const completed = new Map(progress.map(row => [row.studentId, row._count]));
+  const enrollments = course.enrollments.map(({ student, status }) => ({
+    ...student, cancelled: status === 'CANCELLED',
+    completedLessons: completed.get(student.id) ?? 0, totalLessons: lessonIds.length,
+  }));
+  return { course, published, ready, instructors, available, enrollments };
 }
 
-export function createTeachingCourse(owner: CourseOwner, details: CourseDetails) {
-  return prismaDb.course.create({
-    data: { ...owner, ...details, courseCode: randomBytes(6).toString('hex').toUpperCase() },
-    select: { id: true },
-  });
+function courseFields({ title, category, description }: DraftInput | EditCourseInput) {
+  return { title, category: category || null, description: description || null };
 }
 
-export async function saveTeachingCourse(owner: CourseOwner, id: string, details: CourseDetails, publish: boolean) {
-  await prismaDb.$transaction(async (transaction) => {
-    const course = await transaction.course.update({
-      where: { id, ...owner },
-      data: details,
-      select: { status: true },
-    });
-    if (!publish || course.status === 'PUBLISHED') return;
-    if (course.status === 'ARCHIVED') {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Archived courses cannot be published.' });
+async function saveWithCover(input: DraftInput | EditCourseInput, save: (file?: string | null) => Promise<boolean>) {
+  let uploaded;
+  if (input.cover?.name) {
+    try {
+      uploaded = await uploadImage(input.cover, 'course-covers');
+    } catch (error) {
+      const invalid = error instanceof InvalidAcademyLogoError;
+      throw new TRPCError({
+        code: invalid ? 'BAD_REQUEST' : 'INTERNAL_SERVER_ERROR',
+        message: invalid ? error.message.replace('logo', 'cover') : 'Could not upload the cover. Check file storage.',
+        cause: error,
+      });
     }
-    const lesson = await transaction.lesson.findFirst({
-      where: { module: { courseId: id }, status: { not: 'ARCHIVED' } },
-      select: { id: true },
-    });
-    if (!lesson) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Add at least one lesson before publishing.' });
-    }
-    await transaction.lesson.updateMany({
-      where: { module: { courseId: id }, status: 'DRAFT' },
-      data: { status: 'PUBLISHED' },
-    });
-    await transaction.course.update({ where: { id }, data: { status: 'PUBLISHED' } });
-  });
+  }
+  let saved = false;
+  try {
+    saved = await save(uploaded?.filename ?? (input.removeCover ? null : undefined));
+    return saved;
+  } finally {
+    if (!saved && uploaded) await removeImage(uploaded.key);
+  }
 }
 
-export async function addTeachingModule(owner: CourseOwner, courseId: string, title: string) {
-  await prismaDb.$transaction(async (transaction) => {
-    // Lock the course before assigning a position so simultaneous edits append in order.
-    await transaction.course.update({
-      where: { id: courseId, ...owner },
-      data: { updatedAt: new Date() },
-      select: { id: true },
+export async function updateCourse(tenantId: string, userId: string, input: EditCourseInput) {
+  const where = {
+    id: input.courseId, tenantId, status: { not: 'ARCHIVED' as const },
+    tenant: { memberships: { some: { userId, role: 'ADMIN' as const } } },
+  };
+  const old = await prismaDb.course.findFirst({ where, select: { coverFile: true } });
+  if (!old) return false;
+  const changed = !!(input.cover?.name || input.removeCover);
+  const saved = await saveWithCover(input, async coverFile => {
+    const result = await prismaDb.course.updateMany({
+      where: { ...where, coverFile: changed ? old.coverFile : undefined },
+      data: { ...courseFields(input), coverFile },
     });
-    const last = await transaction.module.findFirst({
-      where: { courseId },
-      orderBy: { position: 'desc' },
-      select: { position: true },
-    });
-    await transaction.module.create({ data: { courseId, title, position: (last?.position ?? 0) + 1 } });
+    return result.count === 1;
   });
+  if (saved && changed && old.coverFile) await removeImage('course-covers/' + old.coverFile);
+  return saved;
 }
 
-export async function addTeachingLesson(owner: CourseOwner, courseId: string, { moduleId, title, body, minutes }: LessonDetails) {
-  await prismaDb.$transaction(async (transaction) => {
-    const course = await transaction.course.update({
-      where: { id: courseId, ...owner },
-      data: { updatedAt: new Date() },
-      select: { status: true },
-    });
-    await transaction.module.findUniqueOrThrow({ where: { id: moduleId, courseId }, select: { id: true } });
-    const last = await transaction.lesson.findFirst({
-      where: { moduleId },
-      orderBy: { position: 'desc' },
-      select: { position: true },
-    });
-    await transaction.lesson.create({
+export async function createDraft(tenantId: string, input: DraftInput) {
+  const instructor = await prismaDb.academyMembership.findFirst({
+    where: { tenantId, userId: input.instructorId, role: 'INSTRUCTOR' },
+    select: { userId: true },
+  });
+  if (!instructor) return false;
+  return saveWithCover(input, async coverFile => {
+    await prismaDb.course.create({
       data: {
-        moduleId, title, content: body, minutes, position: (last?.position ?? 0) + 1,
-        status: course.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT',
+        tenantId, ...courseFields(input), coverFile, instructorId: input.instructorId, status: 'DRAFT',
+        courseCode: randomBytes(6).toString('hex').toUpperCase(),
       },
     });
+    return true;
   });
+}
+
+export function updateAssignment(tenantId: string, userId: string, { courseId, currentId, nextId }: AssignmentInput) {
+  return prismaDb.course.updateMany({
+    where: {
+      id: courseId, tenantId, instructorId: currentId,
+      tenant: {
+        AND: [
+          { memberships: { some: { userId, role: 'ADMIN' } } },
+          { memberships: { some: { userId: nextId, role: 'INSTRUCTOR' } } },
+        ],
+      },
+    },
+    data: { instructorId: nextId },
+  });
+}
+
+export function publishDraft(tenantId: string, userId: string, role: 'ADMIN' | 'INSTRUCTOR', courseId: string) {
+  return prismaDb.course.updateMany({
+    where: {
+      id: courseId, tenantId, status: 'DRAFT',
+      instructorId: role === 'INSTRUCTOR' ? userId : { not: null },
+      tenant: { memberships: { some: { userId, role } } },
+      instructor: { memberships: { some: { tenantId, role: 'INSTRUCTOR' } } },
+      modules: { some: { lessons: { some: { status: 'PUBLISHED' } } } },
+    },
+    data: { status: 'PUBLISHED' },
+  });
+}
+
+export async function listAssignedCourses(tenantId: string, instructorId: string) {
+  const courses = await prismaDb.course.findMany({
+    where: { tenantId, instructorId },
+    orderBy: { title: 'asc' },
+    select: {
+      id: true, title: true, status: true, courseCode: true,
+      modules: { where: { lessons: { some: { status: 'PUBLISHED' } } }, select: { id: true }, take: 1 },
+    },
+  });
+  return courses.map(({ modules, ...course }) => ({ ...course, ready: modules.length > 0 }));
 }

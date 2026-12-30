@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AcceptInvitationForm } from '~/components/auth/accept-invitation-form';
 import { AuthForm, PendingRecovery } from '~/components/auth/auth-form';
-import { accountRoleLabels, findAvailableInvitation, findLinkedAdminInvitation, findExpiredAdminInvitation, getCurrentAccount } from '~/server/auth/accounts';
+import { accountRoleLabels, findAvailableInvitation, findLinkedMemberInvitation, findLinkedAdminInvitation, findExpiredAdminInvitation, getCurrentAccount } from '~/server/auth/accounts';
 import { invitationAuthPath, inviteCodeSchema } from '~/server/auth/validation';
 
 export const metadata: Metadata = { title: 'Create an account | Course Workspace', referrer: 'no-referrer' };
@@ -25,6 +25,9 @@ export default async function SignupPage({ searchParams }: PageProps<'/signup'>)
         </p>
       </>
     );
+  }
+  if (expired && expired.createdBy.role !== 'SUPER_ADMIN') {
+    return <p role="alert">This Admin invitation expired. Ask your academy to resend it.</p>;
   }
   if (expired) {
     return (
@@ -58,6 +61,26 @@ export default async function SignupPage({ searchParams }: PageProps<'/signup'>)
         <p className="muted mb-5 mt-2">You’ve been invited to join {adminInvite.academyName} as an Admin.</p>
         {adminInvite.pending ? <AuthForm key={code} mode="activate" initialInviteCode={code} /> : (
           <Link className="font-semibold text-primary hover:underline" href={invitationAuthPath('/login', code)}>Sign in to accept</Link>
+        )}
+      </>
+    );
+  }
+
+  const memberInvite = code ? await findLinkedMemberInvitation(code) : null;
+  if (memberInvite?.recipientUser) {
+    const { email, passwordHash } = memberInvite.recipientUser;
+    return (
+      <>
+        <h1 className="text-2xl font-bold tracking-tight">{passwordHash ? 'Accept your invitation' : 'Create your account'}</h1>
+        <p className="muted mb-5 mt-2">
+          Join {memberInvite.tenant.name} as {accountRoleLabels[memberInvite.role]}.
+        </p>
+        {passwordHash ? (
+          <Link className="font-semibold text-primary hover:underline" href={invitationAuthPath('/login', code)}>
+            Sign in to accept
+          </Link>
+        ) : (
+          <AuthForm key={code} mode="signup" initialInviteCode={code} invitedEmail={email} />
         )}
       </>
     );

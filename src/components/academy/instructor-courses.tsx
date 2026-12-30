@@ -9,7 +9,7 @@ import { Button } from '~/components/ui/button';
 import { teachingCoursePath } from '~/modules/courses/routes';
 import { useTRPC } from '~/trpc/react';
 import { EmptyState, type CourseStatus } from './academy-ui';
-import { CourseEditorView } from './course-editor';
+import { CourseEditorView } from './instructor-course-editor';
 import { Icon } from './icon';
 import { TeachingCourseList } from './teaching-courses';
 import { WorkspaceFrame } from './workspace';
@@ -18,7 +18,7 @@ const courseStatus = { DRAFT: 'draft', PUBLISHED: 'published', ARCHIVED: 'archiv
 
 function useTeachingCourses(academy: string) {
   const trpc = useTRPC();
-  return useQuery(trpc.courses.list.queryOptions({ academy }, { retry: false }));
+  return useQuery(trpc.instructorCourses.list.queryOptions({ academy }, { retry: false }));
 }
 
 export function InstructorWorkspace({ academy, academyName, name, children }: {
@@ -41,7 +41,7 @@ export function InstructorCourseList({ academy }: { academy: string }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const courses = useTeachingCourses(academy);
-  const create = useMutation(trpc.courses.create.mutationOptions());
+  const create = useMutation(trpc.instructorCourses.create.mutationOptions());
 
   if (courses.isPending) return <p role="status">Loading courses…</p>;
   if (!courses.data) return <EmptyState icon="book" title="Could not load courses">
@@ -53,7 +53,7 @@ export function InstructorCourseList({ academy }: { academy: string }) {
     courseUrl={(id) => teachingCoursePath(academy, id)}
     createDraft={async (details) => {
       const { id } = await create.mutateAsync({ academy, ...details });
-      await queryClient.invalidateQueries({ queryKey: trpc.courses.list.queryKey({ academy }) });
+      await queryClient.invalidateQueries({ queryKey: trpc.instructorCourses.list.queryKey({ academy }) });
       return id;
     }}
   />;
@@ -63,16 +63,17 @@ export function InstructorCourseEditor({ academy, courseId }: { academy: string;
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const input = { academy, courseId };
-  const course = useQuery(trpc.courses.byId.queryOptions(input, { retry: false }));
-  const save = useMutation(trpc.courses.save.mutationOptions());
-  const addModule = useMutation(trpc.courses.addModule.mutationOptions());
-  const addLesson = useMutation(trpc.courses.addLesson.mutationOptions());
+  const course = useQuery(trpc.instructorCourses.byId.queryOptions(input, { retry: false }));
+  const save = useMutation(trpc.instructorCourses.save.mutationOptions());
+  const addModule = useMutation(trpc.instructorCourses.addModule.mutationOptions());
+  const publishLesson = useMutation(trpc.instructorCourses.publishLesson.mutationOptions());
+  const addLesson = useMutation(trpc.instructorCourses.addLesson.mutationOptions());
   const home = teachingCoursePath(academy);
 
   async function refreshCourse() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: trpc.courses.byId.queryKey(input) }),
-      queryClient.invalidateQueries({ queryKey: trpc.courses.list.queryKey({ academy }) }),
+      queryClient.invalidateQueries({ queryKey: trpc.instructorCourses.byId.queryKey(input) }),
+      queryClient.invalidateQueries({ queryKey: trpc.instructorCourses.list.queryKey({ academy }) }),
     ]);
   }
 
@@ -99,6 +100,9 @@ export function InstructorCourseEditor({ academy, courseId }: { academy: string;
       await refreshCourse();
     }} addModule={async (title) => {
       await addModule.mutateAsync({ ...input, title });
+      await refreshCourse();
+    }} publishLesson={async (lessonId) => {
+      await publishLesson.mutateAsync({ ...input, lessonId });
       await refreshCourse();
     }} addLesson={async (lesson) => {
       await addLesson.mutateAsync({ ...input, ...lesson });

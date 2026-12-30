@@ -6,11 +6,12 @@ import { useParams } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Icon } from '~/components/academy/icon';
 import { Button } from '~/components/ui/button';
+import { switchAcademy } from '~/server/auth/actions';
 import { useTRPC } from '~/trpc/react';
 import { courseTone, learnUrl } from './routes';
 
 type StudentShellProps = {
-  academy: { name: string; slug: string };
+  academy: { id: string; name: string; slug: string };
   fullName: string;
   children: ReactNode;
 };
@@ -54,7 +55,9 @@ export function StudentShell({ academy, fullName, children }: StudentShellProps)
             {activeCourse && <><Icon name="chevron" size={14} /><span aria-current="page">{activeCourse.title}</span></>}
           </nav>
           <div className="flex shrink-0 items-center gap-2">
-            <Button asChild variant="ghost"><Link href={`/account?${new URLSearchParams({ academy: academy.slug })}`} prefetch={false}>Account</Link></Button>
+            <form action={switchAcademy.bind(null, academy.id)}>
+              <Button type="submit" variant="ghost">Account</Button>
+            </form>
           </div>
         </header>
         <main id="academy-content" className="workspace-content" tabIndex={-1}>{children}</main>

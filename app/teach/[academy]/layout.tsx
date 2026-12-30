@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { InstructorWorkspace } from '~/components/academy/instructor-courses';
-import { findTeachingAcademy } from '~/modules/courses/courses.service';
+import { findTeachingAcademy } from '~/modules/instructor-courses/instructor-courses.service';
 import { getCurrentAccount } from '~/server/auth/accounts';
 import { TRPCReactProvider } from '~/trpc/react';
 

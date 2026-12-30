@@ -19,6 +19,12 @@ export default defineConfig({
     timeout: 180000,
     env: {
       INVITATION_TEST_SERVER: '1',
+      STORAGE_BUCKET: 'test-attachments',
+      STORAGE_REGION: 'us-east-1',
+      STORAGE_ENDPOINT: 'http://127.0.0.1:3125',
+      STORAGE_FORCE_PATH_STYLE: 'true',
+      STORAGE_ACCESS_KEY_ID: 'test-only',
+      STORAGE_SECRET_ACCESS_KEY: 'test-only',
       APP_URL: baseURL,
       AUTH_URL: baseURL,
       AUTH_SECRET: randomBytes(32).toString('hex'),

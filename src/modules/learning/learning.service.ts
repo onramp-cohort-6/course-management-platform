@@ -2,6 +2,7 @@ import { prismaDb } from 'prisma/prismaDb';
 import type { Progress } from './learning.dto';
 
 export class CourseUnavailableError extends Error {}
+export class EnrollmentCancelledError extends Error {}
 
 const publishedLessons = {
   where: { status: 'PUBLISHED' },
@@ -82,18 +83,18 @@ export async function joinCourse(tenantId: string, studentId: string, code: stri
   });
   if (!course || course.status !== 'PUBLISHED') throw new CourseUnavailableError();
 
+  // A code can create an enrollment. Only the admin roster can reactivate one.
+  const scope = { studentId, courseId: course.id };
+  const created = await prismaDb.enrollment.createMany({ data: [scope], skipDuplicates: true });
+  if (created.count) return { courseId: course.id, alreadyEnrolled: false };
+
   const existing = await prismaDb.enrollment.findUnique({
-    where: { studentId_courseId: { studentId, courseId: course.id } },
+    where: { studentId_courseId: scope },
     select: { status: true },
   });
-  if (existing?.status === 'ACTIVE') return { courseId: course.id, alreadyEnrolled: true };
-
-  await prismaDb.enrollment.upsert({
-    where: { studentId_courseId: { studentId, courseId: course.id } },
-    update: { status: 'ACTIVE', cancelledAt: null, enrolledAt: new Date() },
-    create: { studentId, courseId: course.id },
-  });
-  return { courseId: course.id, alreadyEnrolled: false };
+  if (existing?.status === 'CANCELLED') throw new EnrollmentCancelledError();
+  if (existing?.status !== 'ACTIVE') throw new CourseUnavailableError();
+  return { courseId: course.id, alreadyEnrolled: true };
 }
 
 export async function getCourse(tenantId: string, studentId: string, courseId: string) {

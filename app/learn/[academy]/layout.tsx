@@ -13,7 +13,7 @@ export default async function StudentLayout({ children, params }: LayoutProps<'/
 
   const membership = await prismaDb.academyMembership.findFirst({
     where: { userId: account.id, role: 'STUDENT', tenant: { slug: academy } },
-    select: { tenant: { select: { name: true, slug: true } } },
+    select: { tenant: { select: { id: true, name: true, slug: true } } },
   });
   if (!membership) notFound();
 
