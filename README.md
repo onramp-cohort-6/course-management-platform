@@ -73,6 +73,23 @@ Signed-in students use real courses from the database at `/learn/<academy>`.
 
 Run `npx playwright test tests/student.spec.ts` to check joining, progress and academy isolation.
 
+## AI knowledge store
+
+The AI features read lesson text, text materials, and PDF attachments as short passages stored with embeddings in Postgres (pgvector). Install [Ollama](https://ollama.com), pull the embedding model, and keep Ollama running:
+
+```sh
+ollama pull bge-m3
+```
+
+Set `OLLAMA_URL` and `OLLAMA_EMBED_MODEL` in `.env` as shown in `.env.example`. The migration enables the `vector` extension, so your Postgres must have pgvector installed (`brew install pgvector` for Homebrew Postgres). MinIO must be running to read PDF attachments.
+
+```sh
+npm run ai:index                                   # split every lesson into passages and embed new text
+npm run ai:search -- "why is 0 == '' true?" JS101  # show the 5 closest passages in a course
+```
+
+Indexing reuses embeddings for unchanged passages, so running it again only embeds new or edited text. It does not check access; the AI features check enrollment and publication before searching.
+
 ## Walk through the demo
 
 1. Open **Demo**, switch to **Instructor**, and open the **Web APIs 101** draft. Edit the course description, add a lesson to **HTTP fundamentals**, or expand a lesson to attach a local PDF or text file. Choose **Publish course**.
