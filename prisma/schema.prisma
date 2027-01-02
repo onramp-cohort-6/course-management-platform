@@ -114,7 +114,7 @@ model InvitationVerification {
 }
 
 model VerificationLimit {
-  key       String @id
+  key       String   @id
   expiresAt DateTime
   count     Int
 
@@ -184,20 +184,22 @@ model Lesson {
   updatedAt DateTime         @updatedAt
   materials Material[]
   progress  LessonProgress[]
+  chunks    ContentChunk[]
 
   @@unique([moduleId, position])
 }
 
 model Material {
-  id          String       @id @default(cuid())
+  id          String         @id @default(cuid())
   lessonId    String
-  lesson      Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  lesson      Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   title       String
   kind        MaterialKind
   textContent String?
   storageKey  String?
   mimeType    String?
-  createdAt   DateTime     @default(now())
+  createdAt   DateTime       @default(now())
+  chunks      ContentChunk[]
 
   @@index([lessonId])
 }
@@ -225,4 +227,25 @@ model LessonProgress {
 
   @@id([studentId, lessonId])
   @@index([lessonId])
+}
+
+/// A short passage of lesson text or attachment text, with its embedding, used by the AI features.
+model ContentChunk {
+  id          String                       @id @default(cuid())
+  tenantId    String
+  courseId    String
+  lessonId    String
+  lesson      Lesson                       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  materialId  String?
+  material    Material?                    @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  position    Int
+  heading     String?
+  page        Int?
+  text        String
+  contentHash String
+  embedding   Unsupported("vector(1024)")?
+  createdAt   DateTime                     @default(now())
+
+  @@index([lessonId])
+  @@index([courseId])
 }
